@@ -10,6 +10,7 @@ import multer from 'multer'
 import { pool } from './db.js'
 import { ensureCommerceSchema } from './commerce/schema.js'
 import { registerCommerceRoutes } from './commerce/routes.js'
+import { notifyBookingRequest } from './commerce/authNotifications.js'
 import { toDateOnly } from './dates.js'
 import { ensureStayCmsSchema, registerStayCmsRoutes } from './stayCms.js'
 
@@ -80,9 +81,9 @@ const DEFAULT_CONTACT_CONTENT = {
   addressLine2: 'Phillip Island VIC 3922',
   email: 'Omarufarmcafe@gmail.com',
   phone: '+61 476 302 477',
-  whatsapp: 'https://wa.me/61476302477',
-  // Rosie's WhatsApp — backup enquiry line for when the main business number isn't on hand.
-  whatsappSecondary: 'https://wa.me/61427558536',
+  whatsapp: 'https://wa.me/61427558536',
+  // Second enquiry line — 0476 302 477
+  whatsappSecondary: 'https://wa.me/61476302477',
   instagram: 'https://instagram.com',
   mapQuery: '776 Ventnor Road, Ventnor, Phillip Island VIC 3922, Australia',
   hoursCafe: 'Thu–Fri: 10am–2pm & 5–8pm · Sat–Sun: 10am–8pm',
@@ -168,9 +169,9 @@ const DEFAULT_SITE_SETTINGS = {
     'A premium farm-to-table destination — seasonal produce, thoughtful hospitality, and quiet luxury rooted in the land.',
   footerTagline: 'Grown with intention',
   supportEmail: 'Omarufarmcafe@gmail.com',
-  whatsappUrl: 'https://wa.me/61476302477',
-  // Rosie's WhatsApp — backup enquiry line for when the main business number isn't on hand.
-  whatsappSecondaryUrl: 'https://wa.me/61427558536',
+  whatsappUrl: 'https://wa.me/61427558536',
+  // Second enquiry line — 0476 302 477
+  whatsappSecondaryUrl: 'https://wa.me/61476302477',
   instagramUrl: 'https://instagram.com',
 }
 
@@ -771,6 +772,16 @@ app.post('/api/bookings', async (req, res) => {
         timeUntil ? truncateText(timeUntil, 20) : null,
       ],
     )
+    notifyBookingRequest({
+      fullName: cleanName,
+      email: cleanEmail,
+      bookingDate: cleanDate,
+      message: message ? truncateText(message, 2000) : '',
+      source: source ? truncateText(source, 40) : 'website',
+      guestCount: guestCount ? Math.min(Math.max(toNumber(guestCount, 1), 1), 50) : null,
+      timeFrom: timeFrom ? truncateText(timeFrom, 20) : '',
+      timeUntil: timeUntil ? truncateText(timeUntil, 20) : '',
+    }).catch((error) => console.error('Booking email failed', error.message))
     res.status(201).json({ message: 'Booking submitted', bookingId: result.insertId })
   } catch (error) {
     sendServerError(res, 'Failed to submit booking', error)

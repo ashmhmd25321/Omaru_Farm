@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { loadStripe } from '@stripe/stripe-js'
 import { CreditCard, LogOut, Package, Tent, UserRound } from 'lucide-react'
@@ -9,6 +9,7 @@ import { useCustomerAuth, needsAccountVerification } from '@/context/CustomerAut
 import { AccountVerificationPanel, CustomerAuthPanel } from '@/components/account/CustomerAuthPanel'
 import { AccountProfilePanel } from '@/components/account/AccountProfilePanel'
 import { apiUrl } from '@/utils/api'
+import { OrderItemThumb } from '@/components/order/OrderItemThumb'
 import { getStoreRefundRequestState } from '@/utils/storeRefundPolicy'
 
 type OrderRow = {
@@ -237,6 +238,7 @@ type OrderItem = {
   productId: number
   productName: string
   productSize: string
+  productImage?: string
   unitPrice: number
   quantity: number
   lineTotal: number
@@ -431,12 +433,15 @@ function OrderDetailsPanel({
             <ul className="divide-y divide-parchment/70 border-y border-parchment/70">
               {items.map((item) => (
                 <li key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                  <div>
-                    <p className="font-semibold text-charcoal">{item.productName}</p>
-                    <p className="text-stone">
-                      {item.productSize ? `${item.productSize} · ` : ''}
-                      Qty {item.quantity} · ${Number(item.unitPrice).toFixed(2)} each
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <OrderItemThumb image={item.productImage} name={item.productName} />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-charcoal">{item.productName}</p>
+                      <p className="text-stone">
+                        {item.productSize ? `${item.productSize} · ` : ''}
+                        Qty {item.quantity} · ${Number(item.unitPrice).toFixed(2)} each
+                      </p>
+                    </div>
                   </div>
                   <p className="shrink-0 font-semibold text-charcoal">${Number(item.lineTotal).toFixed(2)}</p>
                 </li>
@@ -491,6 +496,7 @@ function OrderDetailsPanel({
 }
 
 export function AccountPage() {
+  const navigate = useNavigate()
   const { user, loading, logout, authConfig } = useCustomerAuth()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [error, setError] = useState('')
@@ -518,8 +524,8 @@ export function AccountPage() {
   }
 
   useEffect(() => {
-    if (user && !needsAccountVerification(user, authConfig?.verificationEnabled)) void loadAccount()
-  }, [user, authConfig?.verificationEnabled])
+    if (user && !needsAccountVerification(user, authConfig?.verificationEnabled, authConfig?.smsConfigured)) void loadAccount()
+  }, [user, authConfig?.verificationEnabled, authConfig?.smsConfigured])
 
   useEffect(() => {
     fetch(apiUrl('/api/commerce/config'))
@@ -560,7 +566,7 @@ export function AccountPage() {
     )
   }
 
-  if (needsAccountVerification(user, authConfig?.verificationEnabled)) {
+  if (needsAccountVerification(user, authConfig?.verificationEnabled, authConfig?.smsConfigured)) {
     return (
       <>
         <Seo title="Verify account | Omaru Farm" description="Verify your email and mobile number." path="/account" />
@@ -602,7 +608,13 @@ export function AccountPage() {
               <Button asChild variant="outline">
                 <Link to="/store">Continue shopping</Link>
               </Button>
-              <Button variant="outline" onClick={() => void logout()} className="inline-flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void logout().then(() => navigate('/account', { replace: true }))
+                }}
+                className="inline-flex items-center gap-2"
+              >
                 <LogOut className="h-4 w-4" />
                 Sign out
               </Button>

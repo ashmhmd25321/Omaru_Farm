@@ -112,12 +112,22 @@ export async function ensureCommerceSchema() {
       product_id INT NOT NULL,
       product_name VARCHAR(255) NOT NULL,
       product_size VARCHAR(60) DEFAULT '',
+      product_image VARCHAR(255) NOT NULL DEFAULT '',
       unit_price DECIMAL(10,2) NOT NULL,
       quantity INT NOT NULL,
       weight_grams INT NOT NULL DEFAULT 0,
       line_total DECIMAL(10,2) NOT NULL,
       CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
     )
+  `)
+  await addColumnIfMissing('order_items', 'product_image', "VARCHAR(255) NOT NULL DEFAULT ''")
+  // Backfill images for older orders from the current catalog photo.
+  await pool.query(`
+    UPDATE order_items oi
+    INNER JOIN products p ON p.id = oi.product_id
+    SET oi.product_image = p.image
+    WHERE (oi.product_image IS NULL OR TRIM(oi.product_image) = '')
+      AND p.image IS NOT NULL AND TRIM(p.image) <> ''
   `)
 
   await pool.query(`

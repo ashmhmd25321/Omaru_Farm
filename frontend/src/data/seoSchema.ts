@@ -39,7 +39,7 @@ export const localBusinessSchema = {
     '@type': 'Place',
     name: 'Phillip Island, Victoria, Australia',
   },
-  sameAs: ['https://wa.me/61476302477'],
+  sameAs: ['https://wa.me/61427558536', 'https://wa.me/61476302477'],
   hasMap: 'https://www.google.com/maps/search/?api=1&query=776+Ventnor+Road+Ventnor+VIC+3922',
 }
 

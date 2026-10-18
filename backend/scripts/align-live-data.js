@@ -6,7 +6,8 @@ const contactDetails = {
   addressLine2: 'Phillip Island VIC 3922',
   email: 'Omarufarmcafe@gmail.com',
   phone: '+61 476 302 477',
-  whatsapp: 'https://wa.me/61476302477',
+  whatsapp: 'https://wa.me/61427558536',
+  whatsappSecondary: 'https://wa.me/61476302477',
   instagram: 'https://instagram.com',
   mapQuery: '776 Ventnor Road, Ventnor, Phillip Island VIC 3922, Australia',
   hoursCafe: 'Thu–Fri: 10am–2pm & 5–8pm · Sat–Sun: 10am–8pm',
@@ -39,6 +40,7 @@ async function main() {
     ...currentSite,
     supportEmail: contactDetails.email,
     whatsappUrl: contactDetails.whatsapp,
+    whatsappSecondaryUrl: contactDetails.whatsappSecondary,
   })
   await pool.query(
     `UPDATE menu_items

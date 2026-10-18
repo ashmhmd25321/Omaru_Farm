@@ -11,7 +11,7 @@ import { apiUrl } from '@/utils/api'
 
 const GOLD_GRADIENT = 'linear-gradient(135deg, #775a19 0%, #c5a059 100%)'
 /** Cart CTAs — black mixed with gold */
-const CART_BTN_BG = 'linear-gradient(135deg, #1a1510 0%, #3d2f18 48%, #775a19 100%)'
+const CART_BTN_BG = 'linear-gradient(135deg, #775a19 0%, #c5a059 100%)'
 const CART_BTN_CLASS =
   'rounded-sm px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-white shadow-[0_2px_10px_rgba(26,21,16,0.18)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40'
 const CART_BTN_CLASS_LG =
@@ -714,7 +714,7 @@ export function StorePage() {
                     <img
                       src={imgFor(product.image, index)}
                       alt={product.name}
-                      className="h-44 w-full object-cover transition duration-700 group-hover:scale-[1.04]"
+                      className="h-56 w-full object-cover transition duration-700 group-hover:scale-[1.04]"
                       loading="lazy"
                     />
                     {(product.images?.length ?? 0) > 1 ? (
@@ -735,10 +735,11 @@ export function StorePage() {
                       ${product.price.toFixed(2)}
                     </p>
                     <StockHint stockQty={product.stockQty} className="mt-1" />
-                    <div className="mt-3 flex items-center gap-2">
+                    <div className="mt-4 flex gap-2">
                       <button
                         type="button"
-                        className={`flex-1 ${CART_BTN_CLASS}`}
+                        aria-label={`Add ${product.name} to cart`}
+                        className="inline-flex h-10 flex-1 items-center justify-center rounded-sm px-2 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-white shadow-[0_2px_10px_rgba(26,21,16,0.18)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                         style={{ background: CART_BTN_BG }}
                         disabled={!product.id || (product.stockQty !== undefined && product.stockQty <= 0)}
                         onClick={(e) => {
@@ -759,7 +760,8 @@ export function StorePage() {
                       </button>
                       <button
                         type="button"
-                        className="rounded-sm border border-parchment bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone transition hover:border-gold hover:text-gold"
+                        aria-label={`View details for ${product.name}`}
+                        className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-parchment bg-white px-2 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-charcoal transition hover:border-gold hover:text-gold"
                         onClick={(e) => {
                           e.stopPropagation()
                           setSelectedProduct(product)

@@ -374,6 +374,10 @@ export function CustomerAuthPanel({
       if (view === 'login') {
         await login(email, password)
       } else {
+        if (password !== confirmPassword) {
+          setError('Passwords do not match')
+          return
+        }
         const result = await register({
           email,
           password,
@@ -493,6 +497,15 @@ export function CustomerAuthPanel({
                 </button>
               </span>
               <span className="mt-1.5 block text-xs text-stone">Use at least 8 characters.</span>
+            </label>
+            <label className="block">
+              <FieldLabel>Confirm password</FieldLabel>
+              <span className="relative block">
+                <input className="field pr-11" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter your password" />
+                <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-stone transition hover:text-charcoal">
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </span>
             </label>
             <div className="rounded-xl border border-parchment/80 bg-surface/30">
               <button type="button" aria-expanded={showAddress} onClick={() => setShowAddress((value) => !value)} className="flex w-full items-center justify-between gap-3 p-4 text-left">

@@ -5,7 +5,7 @@ import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
   buildWhatsAppHelpUrl,
-  formatWhatsAppDisplay,
+  formatEnquiryNumber,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
 
@@ -113,7 +113,7 @@ export function WhatsAppHelpForm({
         <input
           id={`${idPrefix}-phone`}
           className="field rounded-sm border border-parchment/80 bg-white px-3 py-2.5"
-          placeholder="e.g. +61 476 302 477"
+          placeholder="e.g. +61 427 558 536"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           required
@@ -140,7 +140,7 @@ export function WhatsAppHelpForm({
         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-green-500 font-body text-sm font-semibold text-white transition hover:bg-green-600"
       >
         <MessageCircle className="h-4 w-4" aria-hidden />
-        Continue on WhatsApp
+        Message {formatEnquiryNumber(businessNumber)}
       </button>
 
       {secondaryNumber && secondaryNumber !== businessNumber ? (
@@ -150,7 +150,7 @@ export function WhatsAppHelpForm({
           className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-green-500/40 bg-white font-body text-sm font-semibold text-green-700 transition hover:bg-green-50"
         >
           <MessageCircle className="h-4 w-4" aria-hidden />
-          Or message Rosie directly ({formatWhatsAppDisplay(secondaryNumber)})
+          Message {formatEnquiryNumber(secondaryNumber)}
         </button>
       ) : null}
     </form>

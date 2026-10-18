@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken'
 import { OAuth2Client } from 'google-auth-library'
 import verifyAppleToken from 'verify-apple-id-token'
 import { pool } from '../db.js'
-import { authServicesStatus, sendEmailVerification, sendPasswordResetEmail, sendPhoneVerification } from './authNotifications.js'
+import { authServicesStatus, sendEmailVerification, sendPasswordResetEmail, sendPhoneVerification, smsConfigured } from './authNotifications.js'
 
 export const CUSTOMER_PROFILE_SQL = `
   SELECT id, email, full_name AS fullName, phone,
@@ -42,7 +42,8 @@ export function serializeCustomer(row) {
 }
 
 export function needsVerification(user) {
-  return !user?.emailVerified || !user?.phoneVerified
+  if (!user?.emailVerified) return true
+  return smsConfigured() && !user?.phoneVerified
 }
 
 export async function loadCustomerById(id) {
@@ -56,19 +57,25 @@ export function issueCustomerToken(customerId, email, jwtSecret) {
 
 export async function queueVerificationCodes(customerId, { email, phone, fullName }) {
   const emailCode = generateVerifyCode()
-  const phoneCode = generateVerifyCode()
   const expires = verifyExpiry()
+  const sendSms = smsConfigured() && String(phone ?? '').trim()
+  const phoneCode = sendSms ? generateVerifyCode() : null
   await pool.query(
     `UPDATE customers SET
        email_verify_code = ?, email_verify_expires = ?,
        phone_verify_code = ?, phone_verify_expires = ?
      WHERE id = ?`,
-    [emailCode, expires, phoneCode, expires, customerId],
+    [emailCode, expires, phoneCode, sendSms ? expires : null, customerId],
   )
 
   const emailResult = await sendEmailVerification({ email, fullName, code: emailCode })
-  const phoneResult = await sendPhoneVerification({ phone, code: phoneCode })
-  return buildDeliveryResult(emailResult, phoneResult, { email: emailCode, phone: phoneCode })
+  const phoneResult = sendSms
+    ? await sendPhoneVerification({ phone, code: phoneCode })
+    : { sent: true }
+  return buildDeliveryResult(emailResult, phoneResult, {
+    email: emailCode,
+    ...(sendSms ? { phone: phoneCode } : {}),
+  })
 }
 
 function buildDeliveryResult(emailResult, phoneResult, devCodes) {

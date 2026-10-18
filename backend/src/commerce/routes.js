@@ -22,6 +22,7 @@ import {
   cancelPendingOrderById,
 } from './holds.js'
 import { getStoreRefundRequestState, storeRefundRequestErrorMessage } from './refundPolicy.js'
+import { notifyBookingRequest, notifyStayConfirmed, notifyStoreOrderPaid, smsConfigured } from './authNotifications.js'
 import {
   authConfig,
   changeCustomerPassword,
@@ -121,7 +122,7 @@ async function quoteCartLines(items) {
     const qty = Math.max(0, Math.floor(toNumber(item.quantity, 0)))
     if (!productId || qty < 1) continue
     const [rows] = await pool.query(
-      `SELECT id, name, size, price, weight_grams AS weightGrams, volume_cm3 AS volumeCm3, stock_qty AS stockQty, shippable
+      `SELECT id, name, size, price, image, weight_grams AS weightGrams, volume_cm3 AS volumeCm3, stock_qty AS stockQty, shippable
        FROM products WHERE id = ? LIMIT 1`,
       [productId],
     )
@@ -151,6 +152,7 @@ async function quoteCartLines(items) {
       productId: product.id,
       name: product.name,
       size: product.size,
+      image: String(product.image ?? '').trim(),
       unitPrice: unit,
       quantity: qty,
       weightGrams: toNumber(product.weightGrams, 0),
@@ -310,7 +312,7 @@ export function registerCommerceRoutes(app, {
             code: 'email_verification_required',
           })
         }
-        if (method === 'delivery' && !profile?.phoneVerified) {
+        if (method === 'delivery' && smsConfigured() && !profile?.phoneVerified) {
           return res.status(403).json({
             message: 'Verify your mobile number in My account before delivery checkout',
             code: 'phone_verification_required',
@@ -402,9 +404,19 @@ export function registerCommerceRoutes(app, {
         orderId = result.insertId
         for (const line of lines) {
           await conn.query(
-            `INSERT INTO order_items (order_id, product_id, product_name, product_size, unit_price, quantity, weight_grams, line_total)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [orderId, line.productId, line.name, line.size, line.unitPrice, line.quantity, line.weightGrams, line.lineTotal],
+            `INSERT INTO order_items (order_id, product_id, product_name, product_size, product_image, unit_price, quantity, weight_grams, line_total)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              orderId,
+              line.productId,
+              line.name,
+              line.size,
+              String(line.image ?? '').trim().slice(0, 255),
+              line.unitPrice,
+              line.quantity,
+              line.weightGrams,
+              line.lineTotal,
+            ],
           )
         }
         await conn.commit()
@@ -476,7 +488,7 @@ export function registerCommerceRoutes(app, {
       if (pi.status !== 'succeeded') {
         return res.status(400).json({ message: `Payment not completed (${pi.status})` })
       }
-      await fulfillStoreOrder(pi)
+      await emailPaidStoreOrder(await fulfillStoreOrder(pi))
       const [rows] = await pool.query(
         `SELECT id, order_number AS orderNumber, status, fulfillment_status AS fulfillmentStatus, total
          FROM orders WHERE id = ? LIMIT 1`,
@@ -523,9 +535,9 @@ export function registerCommerceRoutes(app, {
         const pi = event.data.object
         const type = pi.metadata?.type
         if (type === 'store_order') {
-          await fulfillStoreOrder(pi)
+          await emailPaidStoreOrder(await fulfillStoreOrder(pi))
         } else if (type === 'stay_booking') {
-          await fulfillStayBooking(pi)
+          await emailConfirmedStay(await fulfillStayBooking(pi))
         }
       } else if (
         event.type === 'payment_intent.payment_failed' ||
@@ -593,7 +605,7 @@ export function registerCommerceRoutes(app, {
       const order = orders[0]
       if (!order || ['paid', 'refund_requested', 'partially_refunded', 'refunded'].includes(order.status)) {
         await conn.commit()
-        return
+        return null
       }
       const expectedAmount = toStripeAmount(order.total)
       const currency = String(order.currency ?? getCurrency()).toLowerCase()
@@ -631,7 +643,7 @@ export function registerCommerceRoutes(app, {
             ],
           )
           await conn.commit()
-          return
+          return null
         }
         for (const item of items) {
           await conn.query('UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?', [
@@ -645,7 +657,7 @@ export function registerCommerceRoutes(app, {
           [order.id],
         )
         await conn.commit()
-        return
+        return order.id
       }
 
       await conn.query(
@@ -653,6 +665,7 @@ export function registerCommerceRoutes(app, {
         [order.id],
       )
       await conn.commit()
+      return order.id
     } catch (error) {
       await conn.rollback()
       throw error
@@ -673,7 +686,7 @@ export function registerCommerceRoutes(app, {
       const booking = rows[0]
       if (!booking || booking.status === 'confirmed' || booking.status === 'refunded') {
         await conn.commit()
-        return
+        return null
       }
       if (booking.status === 'cancelled') {
         throw new Error(`Payment succeeded for cancelled stay ${booking.id}`)
@@ -699,7 +712,7 @@ export function registerCommerceRoutes(app, {
         )
         await conn.commit()
         console.error(`Stay ${booking.id} paid but dates conflict — flagged for refund`)
-        return
+        return null
       }
 
       await conn.query(`UPDATE stay_bookings SET status = 'confirmed', expires_at = NULL WHERE id = ?`, [booking.id])
@@ -710,11 +723,59 @@ export function registerCommerceRoutes(app, {
         [booking.propertyId, toDateOnly(booking.checkIn), toDateOnly(booking.checkOut), `stay-${booking.id}`],
       )
       await conn.commit()
+      return booking.id
     } catch (e) {
       await conn.rollback()
       throw e
     } finally {
       conn.release()
+    }
+  }
+
+  async function emailPaidStoreOrder(orderId) {
+    if (!orderId) return
+    try {
+      const [orders] = await pool.query(
+        `SELECT order_number AS orderNumber, full_name AS fullName, email, phone,
+                shipping_method AS shippingMethod, shipping_line1 AS line1, shipping_line2 AS line2,
+                shipping_city AS city, shipping_state AS state, shipping_postcode AS postcode,
+                subtotal, shipping_fee AS shippingFee, total
+         FROM orders WHERE id = ? LIMIT 1`,
+        [orderId],
+      )
+      const order = orders[0]
+      if (!order?.email) return
+      const [items] = await pool.query(
+        `SELECT product_name AS name, product_size AS size, quantity, line_total AS lineTotal
+         FROM order_items WHERE order_id = ?`,
+        [orderId],
+      )
+      const shipTo = [order.line1, order.line2, order.city, order.state, order.postcode]
+        .map((part) => String(part ?? '').trim())
+        .filter(Boolean)
+        .join(', ')
+      await notifyStoreOrderPaid({ ...order, items, shipTo })
+    } catch (error) {
+      console.error('Store order email failed', error.message)
+    }
+  }
+
+  async function emailConfirmedStay(bookingId) {
+    if (!bookingId) return
+    try {
+      const [rows] = await pool.query(
+        `SELECT b.booking_number AS bookingNumber, b.full_name AS fullName, b.email, b.phone,
+                b.check_in AS checkIn, b.check_out AS checkOut, b.guests, b.total,
+                p.name AS propertyName
+         FROM stay_bookings b
+         LEFT JOIN properties p ON p.id = b.property_id
+         WHERE b.id = ? LIMIT 1`,
+        [bookingId],
+      )
+      if (!rows[0]?.email) return
+      await notifyStayConfirmed(rows[0])
+    } catch (error) {
+      console.error('Stay booking email failed', error.message)
     }
   }
 
@@ -989,9 +1050,12 @@ export function registerCommerceRoutes(app, {
       const [orders] = await pool.query(`SELECT * FROM orders WHERE id = ? LIMIT 1`, [id])
       if (!orders[0]) return res.status(404).json({ message: 'Order not found' })
       const [items] = await pool.query(
-        `SELECT id, product_id AS productId, product_name AS productName, product_size AS productSize,
-                unit_price AS unitPrice, quantity, line_total AS lineTotal
-         FROM order_items WHERE order_id = ?`,
+        `SELECT oi.id, oi.product_id AS productId, oi.product_name AS productName, oi.product_size AS productSize,
+                COALESCE(NULLIF(TRIM(oi.product_image), ''), NULLIF(TRIM(p.image), ''), '') AS productImage,
+                oi.unit_price AS unitPrice, oi.quantity, oi.line_total AS lineTotal
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id = ?`,
         [id],
       )
       res.json({ order: orders[0], items })
@@ -1335,6 +1399,16 @@ export function registerCommerceRoutes(app, {
         [number, fullName, email, phone, normalizedPartyDate, slot, covers, notes, normalizedPartyDate],
       )
       await conn.commit()
+
+      notifyBookingRequest({
+        fullName,
+        email,
+        bookingDate: normalizedPartyDate,
+        guestCount: covers,
+        timeFrom: slot,
+        source: 'cafe-table',
+        message: notes || `Table request ${number} for ${covers} guests.`,
+      }).catch((error) => console.error('Table hold email failed', error.message))
 
       res.status(201).json({
         id: result.insertId,
@@ -1719,7 +1793,7 @@ export function registerCommerceRoutes(app, {
       if (pi.status !== 'succeeded') {
         return res.status(400).json({ message: `Payment not completed (${pi.status})` })
       }
-      await fulfillStayBooking(pi)
+      await emailConfirmedStay(await fulfillStayBooking(pi))
       const [rows] = await pool.query(
         `SELECT id, booking_number AS bookingNumber, status, total FROM stay_bookings WHERE id = ? LIMIT 1`,
         [bookingId],
@@ -1945,6 +2019,7 @@ export function registerCommerceRoutes(app, {
 
       const hash = await hashPassword(password)
       const verificationEnabled = customerVerificationEnabled()
+      const requirePhoneVerification = verificationEnabled && smsConfigured()
       const [result] = await pool.query(
         `INSERT INTO customers (
            email, password_hash, full_name, phone, delivery_line1, delivery_line2,
@@ -1962,7 +2037,7 @@ export function registerCommerceRoutes(app, {
           deliveryState,
           deliveryPostcode,
           verificationEnabled ? 0 : 1,
-          verificationEnabled ? 0 : 1,
+          requirePhoneVerification ? 0 : 1,
         ],
       )
       const customerId = result.insertId
@@ -1976,7 +2051,9 @@ export function registerCommerceRoutes(app, {
         user,
         verificationRequired: verificationEnabled,
         message: verificationEnabled
-          ? 'Account created. Verify your email and mobile to finish setup.'
+          ? requirePhoneVerification
+            ? 'Account created. Verify your email and mobile to finish setup.'
+            : 'Account created. Verify your email to finish setup.'
           : 'Account created.',
         devCodes: delivery.devCodes,
       })
@@ -2250,9 +2327,12 @@ export function registerCommerceRoutes(app, {
         String(order.email).toLowerCase() === String(req.customer.email).toLowerCase()
       if (!owns) return res.status(403).json({ message: 'Not your order' })
       const [items] = await pool.query(
-        `SELECT id, product_id AS productId, product_name AS productName, product_size AS productSize,
-                unit_price AS unitPrice, quantity, line_total AS lineTotal
-         FROM order_items WHERE order_id = ?`,
+        `SELECT oi.id, oi.product_id AS productId, oi.product_name AS productName, oi.product_size AS productSize,
+                COALESCE(NULLIF(TRIM(oi.product_image), ''), NULLIF(TRIM(p.image), ''), '') AS productImage,
+                oi.unit_price AS unitPrice, oi.quantity, oi.line_total AS lineTotal
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id = ?`,
         [id],
       )
       const { customerId: _customerId, ...safeOrder } = order

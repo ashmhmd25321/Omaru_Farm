@@ -18,7 +18,7 @@ import { staticUrl } from '@/utils/staticUrl'
 import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
-  formatWhatsAppDisplay,
+  formatEnquiryNumber,
   openWhatsAppBookingRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
@@ -140,6 +140,7 @@ export function BookPage() {
 
       openWhatsAppBookingRequest({
         businessNumber,
+        secondaryNumber,
         name: fullName,
         phone: trimmedPhone,
         email,
@@ -175,8 +176,8 @@ export function BookPage() {
         ? 'E.g. Rose Cottage, 2 nights, arrival Friday…'
         : 'Tell us about your group, event, or special request…'
 
-  const whatsappDisplay = formatWhatsAppDisplay(businessNumber)
-  const secondaryWhatsappDisplay = formatWhatsAppDisplay(secondaryNumber)
+  const whatsappDisplay = formatEnquiryNumber(businessNumber)
+  const secondaryWhatsappDisplay = formatEnquiryNumber(secondaryNumber)
 
   return (
     <>
@@ -370,7 +371,7 @@ export function BookPage() {
                     <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
                     {secondaryWhatsappDisplay && secondaryNumber !== businessNumber ? (
                       <>
-                        {' '}or Rosie at{' '}
+                        {' '}and{' '}
                         <span className="font-semibold text-[#128C7E]">{secondaryWhatsappDisplay}</span>
                       </>
                     ) : null}

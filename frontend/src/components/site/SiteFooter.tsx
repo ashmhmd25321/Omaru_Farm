@@ -3,7 +3,12 @@ import { Link } from 'react-router-dom'
 import { AtSign, Clock3, Mail, MapPin, MessageCircle } from 'lucide-react'
 import { mainNavItems } from '@/constants/siteNav'
 import { staticUrl } from '@/utils/staticUrl'
-import { buildWhatsAppUrl, DEFAULT_WHATSAPP_NUMBER } from '@/utils/whatsapp'
+import {
+  buildWhatsAppUrl,
+  DEFAULT_WHATSAPP_NUMBER,
+  DEFAULT_WHATSAPP_SECONDARY_NUMBER,
+  formatEnquiryNumber,
+} from '@/utils/whatsapp'
 
 export function SiteFooter() {
   const currentYear = useMemo(() => new Date().getFullYear(), [])
@@ -87,15 +92,6 @@ export function SiteFooter() {
                 <Mail className="h-4 w-4" />
               </a>
               <a
-                href={buildWhatsAppUrl(DEFAULT_WHATSAPP_NUMBER, 'Hello Omaru Farm, I have a question from your website.')}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-parchment bg-white text-gold transition hover:border-gold/50 hover:shadow-sm"
-                aria-label="WhatsApp"
-              >
-                <MessageCircle className="h-4 w-4" />
-              </a>
-              <a
                 href="https://instagram.com"
                 target="_blank"
                 rel="noreferrer"
@@ -104,6 +100,26 @@ export function SiteFooter() {
               >
                 <AtSign className="h-4 w-4" />
               </a>
+            </div>
+            <div className="mt-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-bark">WhatsApp</p>
+              <ul className="mt-3 space-y-2.5">
+                {[DEFAULT_WHATSAPP_NUMBER, DEFAULT_WHATSAPP_SECONDARY_NUMBER].map((number) => (
+                  <li key={number}>
+                    <a
+                      href={buildWhatsAppUrl(number, 'Hello Omaru Farm, I have a question from your website.')}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2.5 text-sm text-stone transition hover:text-gold"
+                    >
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-parchment text-gold">
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                      </span>
+                      {formatEnquiryNumber(number)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.28em] text-bark">Legal</p>

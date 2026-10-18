@@ -1,8 +1,8 @@
-/** Test / default business WhatsApp (E.164 without +) */
-export const DEFAULT_WHATSAPP_NUMBER = '61476302477'
+/** Default business WhatsApp for enquiries (E.164 without +) — 0427 558 536 */
+export const DEFAULT_WHATSAPP_NUMBER = '61427558536'
 
-/** Rosie's backup WhatsApp — used when the main business number isn't on hand (E.164 without +) */
-export const DEFAULT_WHATSAPP_SECONDARY_NUMBER = '61427558536'
+/** Second enquiry WhatsApp — 0476 302 477 */
+export const DEFAULT_WHATSAPP_SECONDARY_NUMBER = '61476302477'
 
 export function parseWhatsAppNumber(url: string): string {
   const trimmed = url.trim()
@@ -34,6 +34,16 @@ export function formatWhatsAppDisplay(digits: string): string {
   }
 
   return `+${d}`
+}
+
+/** Australian mobile as visitors dial it, e.g. 0427 558 536 */
+export function formatEnquiryNumber(digits: string): string {
+  const d = digits.replace(/\D/g, '')
+  if (d.startsWith('61') && d.length === 11) {
+    const local = `0${d.slice(2)}`
+    return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`
+  }
+  return formatWhatsAppDisplay(d)
 }
 
 export function buildWhatsAppHelpMessage(opts: {
@@ -146,6 +156,7 @@ export function buildWhatsAppHelpUrl(opts: {
 
 export function openWhatsAppBookingRequest(opts: {
   businessNumber?: string
+  secondaryNumber?: string
   name: string
   phone: string
   email: string
@@ -154,6 +165,7 @@ export function openWhatsAppBookingRequest(opts: {
 }): void {
   openWhatsAppSiteRequest({
     businessNumber: opts.businessNumber,
+    secondaryNumber: opts.secondaryNumber,
     pageLabel: 'Book',
     headline: 'New booking request from your website.',
     name: opts.name,
@@ -169,6 +181,7 @@ export function openWhatsAppBookingRequest(opts: {
 
 export function openWhatsAppSiteRequest(opts: {
   businessNumber?: string
+  secondaryNumber?: string
   pageLabel: string
   headline?: string
   name: string

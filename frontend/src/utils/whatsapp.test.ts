@@ -3,7 +3,7 @@ import { buildWhatsAppBookingMessage, formatWhatsAppDisplay } from './whatsapp'
 
 describe('whatsapp helpers', () => {
   it('formats the Omaru business number for display', () => {
-    expect(formatWhatsAppDisplay('61476302477')).toBe('+61 4 7630 2477')
+    expect(formatWhatsAppDisplay('61427558536')).toBe('+61 4 2755 8536')
   })
 
   it('builds booking messages without the generic help prompt', () => {

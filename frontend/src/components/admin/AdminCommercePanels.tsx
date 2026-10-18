@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiUrl } from '@/utils/api'
+import { OrderItemThumb } from '@/components/order/OrderItemThumb'
 
 async function adminFetch<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
@@ -65,9 +66,37 @@ type OrderItem = {
   productId: number
   productName: string
   productSize: string
+  productImage?: string
   unitPrice: number
   quantity: number
   lineTotal: number
+}
+
+function shippingQuoteNotes(value: unknown): string[] {
+  let breakdown: Record<string, unknown> | null = null
+  if (value && typeof value === 'object') breakdown = value as Record<string, unknown>
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value) as unknown
+      if (parsed && typeof parsed === 'object') breakdown = parsed as Record<string, unknown>
+    } catch {
+      breakdown = null
+    }
+  }
+  if (!breakdown) return []
+  const notes: string[] = []
+  const weight = Number(breakdown.weightKg ?? 0)
+  const volumetric = Number(breakdown.volumetricKg ?? 0)
+  const chargeable = Number(breakdown.chargeableKg ?? 0)
+  if (weight > 0) notes.push(`Actual ${weight.toFixed(2)} kg`)
+  if (volumetric > 0) notes.push(`Volumetric ${volumetric.toFixed(2)} kg`)
+  if (chargeable > 0) notes.push(`Chargeable ${chargeable.toFixed(2)} kg`)
+  const length = Number(breakdown.packageLengthCm ?? 0)
+  const width = Number(breakdown.packageWidthCm ?? 0)
+  const height = Number(breakdown.packageHeightCm ?? 0)
+  if (length > 0 && width > 0 && height > 0) notes.push(`Package ${length}×${width}×${height} cm`)
+  if (breakdown.provisionalData) notes.push('Pack measurements are provisional.')
+  return notes
 }
 
 function AdminOrderDetails({
@@ -242,12 +271,15 @@ function AdminOrderDetails({
             <ul className="divide-y divide-parchment/70 border-y border-parchment/70">
               {items.map((item) => (
                 <li key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                  <div>
-                    <p className="font-semibold text-charcoal">{item.productName}</p>
-                    <p className="text-stone">
-                      {item.productSize ? `${item.productSize} · ` : ''}
-                      Qty {item.quantity} · ${Number(item.unitPrice).toFixed(2)} each
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <OrderItemThumb image={item.productImage} name={item.productName} />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-charcoal">{item.productName}</p>
+                      <p className="text-stone">
+                        {item.productSize ? `${item.productSize} · ` : ''}
+                        Qty {item.quantity} · ${Number(item.unitPrice).toFixed(2)} each
+                      </p>
+                    </div>
                   </div>
                   <p className="shrink-0 font-semibold text-charcoal">${Number(item.lineTotal).toFixed(2)}</p>
                 </li>
@@ -264,6 +296,11 @@ function AdminOrderDetails({
                 <span>Shipping</span>
                 <span>${Number(raw.shipping_fee ?? 0).toFixed(2)}</span>
               </div>
+              {shippingQuoteNotes(raw.shipping_breakdown_json).map((note) => (
+                <p key={note} className="text-xs text-stone">
+                  {note}
+                </p>
+              ))}
               <div className="flex justify-between font-semibold text-charcoal">
                 <span>Total</span>
                 <span>${Number(raw.total ?? 0).toFixed(2)} AUD</span>

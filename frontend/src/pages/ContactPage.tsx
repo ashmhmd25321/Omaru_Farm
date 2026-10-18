@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ArrowUpRight, ChevronDown, Clock3, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
-import { buildWhatsAppUrl, formatWhatsAppDisplay, parseWhatsAppNumber } from '@/utils/whatsapp'
+import { buildWhatsAppUrl, formatEnquiryNumber, parseWhatsAppNumber } from '@/utils/whatsapp'
 
 const OLIVE_BTN = '#6B5E0D'
 
@@ -27,8 +27,8 @@ const FALLBACK_CONTACT: ContactDetails = {
   addressLine2: 'Phillip Island VIC 3922',
   email: 'Omarufarmcafe@gmail.com',
   phone: '+61 476 302 477',
-  whatsapp: 'https://wa.me/61476302477',
-  whatsappSecondary: 'https://wa.me/61427558536',
+  whatsapp: 'https://wa.me/61427558536',
+  whatsappSecondary: 'https://wa.me/61476302477',
   mapQuery: '776 Ventnor Road, Ventnor, Phillip Island VIC 3922, Australia',
   hoursCafe: 'Thu–Fri: 10am–2pm & 5–8pm · Sat–Sun: 10am–8pm',
   hoursStore: 'Mon–Sun: 9am–5pm',
@@ -311,7 +311,7 @@ export function ContactPage() {
                       className="mt-2 flex items-center gap-2 font-body text-sm text-stone transition hover:text-gold-deep"
                     >
                       <MessageCircle className="h-4 w-4 shrink-0 text-gold" aria-hidden />
-                      WhatsApp: {formatWhatsAppDisplay(whatsappNumber)}
+                      WhatsApp: {formatEnquiryNumber(whatsappNumber)}
                     </a>
                     {whatsappSecondaryNumber && whatsappSecondaryNumber !== whatsappNumber ? (
                       <a
@@ -321,7 +321,7 @@ export function ContactPage() {
                         className="mt-2 flex items-center gap-2 font-body text-sm text-stone transition hover:text-gold-deep"
                       >
                         <MessageCircle className="h-4 w-4 shrink-0 text-gold" aria-hidden />
-                        WhatsApp (Rosie): {formatWhatsAppDisplay(whatsappSecondaryNumber)}
+                        WhatsApp: {formatEnquiryNumber(whatsappSecondaryNumber)}
                       </a>
                     ) : null}
                   </div>

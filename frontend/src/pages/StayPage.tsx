@@ -25,7 +25,7 @@ import { apiUrl } from '@/utils/api'
 import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
-  formatWhatsAppDisplay,
+  formatEnquiryNumber,
   openWhatsAppSiteRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
@@ -483,6 +483,7 @@ export function StayPage() {
 
       openWhatsAppSiteRequest({
         businessNumber,
+        secondaryNumber,
         pageLabel: 'Stay',
         headline: 'New farm stay availability enquiry from your website.',
         name: fullName,
@@ -505,8 +506,8 @@ export function StayPage() {
     }
   }
 
-  const whatsappDisplay = formatWhatsAppDisplay(businessNumber)
-  const secondaryWhatsappDisplay = formatWhatsAppDisplay(secondaryNumber)
+  const whatsappDisplay = formatEnquiryNumber(businessNumber)
+  const secondaryWhatsappDisplay = formatEnquiryNumber(secondaryNumber)
 
   useEffect(() => {
     if (!lightbox) return
@@ -926,7 +927,7 @@ export function StayPage() {
                     <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
                     {secondaryWhatsappDisplay && secondaryNumber !== businessNumber ? (
                       <>
-                        {' '}or Rosie at{' '}
+                        {' '}and{' '}
                         <span className="font-semibold text-[#128C7E]">{secondaryWhatsappDisplay}</span>
                       </>
                     ) : null}

@@ -6,6 +6,58 @@ function smtpConfigured() {
   return Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM)
 }
 
+export function smsConfigured() {
+  return twilioConfigured()
+}
+
+function farmNotifyAddress() {
+  return String(process.env.NOTIFY_EMAIL || process.env.SMTP_USER || '').trim()
+}
+
+async function deliverMail({ to, subject, text, html }) {
+  if (!smtpConfigured() || !to) {
+    if (!isProduction) console.info(`[dev email] ${subject} → ${to || '(no recipient)'}\n${text}`)
+    return { sent: false, dev: !isProduction }
+  }
+  await getTransporter().sendMail({
+    from: process.env.SMTP_FROM,
+    to,
+    subject,
+    text,
+    html: html || `<pre style="font-family:sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`,
+  })
+  return { sent: true }
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+export async function sendCustomerAndFarmEmail({ customerEmail, subject, customerText, farmText }) {
+  const farm = farmNotifyAddress()
+  const results = []
+  if (customerEmail) {
+    results.push(await deliverMail({ to: customerEmail, subject, text: customerText }).catch((error) => {
+      console.error('Customer email failed', error.message)
+      return { sent: false }
+    }))
+  }
+  if (farm) {
+    results.push(await deliverMail({
+      to: farm,
+      subject: `[Omaru Farm] ${subject}`,
+      text: farmText || customerText,
+    }).catch((error) => {
+      console.error('Farm email failed', error.message)
+      return { sent: false }
+    }))
+  }
+  return { sent: results.some((result) => result.sent) }
+}
+
 function twilioConfigured() {
   return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER)
 }
@@ -111,4 +163,67 @@ export async function sendPasswordResetEmail({ email, fullName, code }) {
     html,
   })
   return { sent: true }
+}
+
+export async function notifyBookingRequest(booking) {
+  const lines = [
+    `Name: ${booking.fullName}`,
+    `Email: ${booking.email}`,
+    `Date: ${booking.bookingDate}`,
+    booking.guestCount ? `Guests: ${booking.guestCount}` : '',
+    booking.timeFrom ? `Time: ${booking.timeFrom}${booking.timeUntil ? ` – ${booking.timeUntil}` : ''}` : '',
+    booking.source ? `Source: ${booking.source}` : '',
+    booking.message ? `\nMessage:\n${booking.message}` : '',
+  ].filter(Boolean)
+  const detail = lines.join('\n')
+  return sendCustomerAndFarmEmail({
+    customerEmail: booking.email,
+    subject: 'We received your Omaru Farm enquiry',
+    customerText: `Hi ${booking.fullName || 'there'},\n\nThanks for contacting Omaru Farm. We have your request and will reply shortly.\n\n${detail}\n`,
+    farmText: `New website enquiry\n\n${detail}\n`,
+  })
+}
+
+export async function notifyStoreOrderPaid(order) {
+  const items = (order.items || [])
+    .map((item) => `- ${item.name}${item.size ? ` (${item.size})` : ''} × ${item.quantity} — $${Number(item.lineTotal).toFixed(2)}`)
+    .join('\n')
+  const detail = [
+    `Order: ${order.orderNumber}`,
+    `Name: ${order.fullName}`,
+    `Email: ${order.email}`,
+    order.phone ? `Phone: ${order.phone}` : '',
+    `Delivery: ${order.shippingMethod || 'delivery'}`,
+    order.shipTo ? `Ship to: ${order.shipTo}` : '',
+    items ? `\nItems:\n${items}` : '',
+    `\nSubtotal: $${Number(order.subtotal).toFixed(2)}`,
+    `Shipping: $${Number(order.shippingFee).toFixed(2)}`,
+    `Total: $${Number(order.total).toFixed(2)} AUD`,
+  ].filter(Boolean).join('\n')
+  return sendCustomerAndFarmEmail({
+    customerEmail: order.email,
+    subject: `Order confirmed ${order.orderNumber}`,
+    customerText: `Hi ${order.fullName || 'there'},\n\nYour Omaru Farm order is paid. We will prepare it shortly.\n\n${detail}\n`,
+    farmText: `New paid store order\n\n${detail}\n`,
+  })
+}
+
+export async function notifyStayConfirmed(booking) {
+  const detail = [
+    `Booking: ${booking.bookingNumber}`,
+    `Stay: ${booking.propertyName || 'Farm stay'}`,
+    `Name: ${booking.fullName}`,
+    `Email: ${booking.email}`,
+    booking.phone ? `Phone: ${booking.phone}` : '',
+    `Check-in: ${booking.checkIn}`,
+    `Check-out: ${booking.checkOut}`,
+    booking.guests ? `Guests: ${booking.guests}` : '',
+    `Total: $${Number(booking.total).toFixed(2)} AUD`,
+  ].filter(Boolean).join('\n')
+  return sendCustomerAndFarmEmail({
+    customerEmail: booking.email,
+    subject: `Stay confirmed ${booking.bookingNumber}`,
+    customerText: `Hi ${booking.fullName || 'there'},\n\nYour Omaru Farm stay is confirmed.\n\n${detail}\n`,
+    farmText: `New confirmed stay booking\n\n${detail}\n`,
+  })
 }

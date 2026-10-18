@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Menu, ShoppingBag, UserRound, LogOut, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { mainNavItems } from '@/constants/siteNav'
@@ -13,8 +13,15 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false)
   const [cartBump, setCartBump] = useState(false)
   const accountRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
   const { count } = useCart()
   const { user, loading, logout } = useCustomerAuth()
+
+  const signOut = () => {
+    setAccountOpen(false)
+    setMobileOpen(false)
+    void logout().then(() => navigate('/account', { replace: true }))
+  }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -139,10 +146,7 @@ export function SiteHeader() {
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => {
-                        setAccountOpen(false)
-                        void logout()
-                      }}
+                      onClick={signOut}
                       className="flex w-full items-center gap-2 border-t border-parchment/70 px-4 py-2.5 text-left text-sm font-semibold text-bark transition hover:bg-sand hover:text-gold"
                     >
                       <LogOut className="h-4 w-4" />
@@ -246,10 +250,7 @@ export function SiteHeader() {
                     </Link>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMobileOpen(false)
-                        void logout()
-                      }}
+                      onClick={signOut}
                       className="flex w-full items-center gap-2 rounded-xl px-4 py-3.5 text-left text-base font-semibold tracking-wide text-bark transition hover:bg-sand hover:text-gold"
                     >
                       <LogOut className="h-4 w-4" />

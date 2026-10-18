@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useCart } from '@/context/CartContext'
 import { useCustomerAuth } from '@/context/CustomerAuthContext'
 import { apiUrl } from '@/utils/api'
+import { productImageUrl } from '@/utils/productImage'
 
 type Quote = {
   subtotal: number
@@ -453,13 +454,20 @@ export function CheckoutPage() {
         </div>
         <aside className="h-fit rounded-lg border border-parchment bg-white p-6">
           <h2 className="font-heading text-2xl text-charcoal">Order summary</h2>
-          <ul className="mt-4 space-y-2 text-sm text-stone">
+          <ul className="mt-4 space-y-3 text-sm text-stone">
             {lines.map((l) => (
-              <li key={l.productId} className="flex justify-between gap-3">
-                <span>
-                  {l.name} × {l.quantity}
-                </span>
-                <span>${(l.price * l.quantity).toFixed(2)}</span>
+              <li key={l.productId} className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <img
+                    src={productImageUrl(l.image)}
+                    alt=""
+                    className="h-12 w-12 shrink-0 rounded-md border border-parchment/80 object-cover"
+                  />
+                  <span className="min-w-0">
+                    {l.name} × {l.quantity}
+                  </span>
+                </div>
+                <span className="shrink-0">${(l.price * l.quantity).toFixed(2)}</span>
               </li>
             ))}
           </ul>
@@ -476,30 +484,10 @@ export function CheckoutPage() {
                 <span>Shipping ({quote.shipping.ruleName})</span>
                 <span>${quote.shipping.fee.toFixed(2)}</span>
               </p>
-              {quote.shipping.method === 'delivery' && quote.shipping.breakdown ? (
-                <>
-                  <p className="text-xs text-stone">
-                    {quote.shipping.breakdown.freeShippingApplied
-                      ? `Free over $${Number(quote.shipping.breakdown.freeOver ?? 0).toFixed(0)}`
-                      : [
-                          `Actual ${Number(quote.shipping.breakdown.weightKg ?? 0).toFixed(2)} kg`,
-                          Number(quote.shipping.breakdown.volumetricKg ?? 0) > 0
-                            ? `volumetric ${Number(quote.shipping.breakdown.volumetricKg).toFixed(2)} kg`
-                            : null,
-                          `chargeable ${Number(quote.shipping.breakdown.chargeableKg ?? 0).toFixed(2)} kg`,
-                          quote.shipping.provider === 'auspost'
-                            ? `AusPost live rate · package ${Number(quote.shipping.breakdown.packageLengthCm ?? 0)}×${Number(quote.shipping.breakdown.packageWidthCm ?? 0)}×${Number(quote.shipping.breakdown.packageHeightCm ?? 0)} cm`
-                            : `base $${Number(quote.shipping.breakdown.baseFee ?? 0).toFixed(2)} + $${Number(quote.shipping.breakdown.perKgFee ?? 0).toFixed(2)}/kg`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                  </p>
-                  {quote.shipping.breakdown.provisionalData ? (
-                    <p className="text-xs font-semibold text-amber-700">
-                      Testing estimate — product pack measurements are provisional.
-                    </p>
-                  ) : null}
-                </>
+              {quote.shipping.method === 'delivery' && quote.shipping.breakdown?.freeShippingApplied ? (
+                <p className="text-xs text-stone">
+                  Free over ${Number(quote.shipping.breakdown.freeOver ?? 0).toFixed(0)}
+                </p>
               ) : null}
               <p className="flex justify-between font-semibold text-charcoal">
                 <span>Total</span>

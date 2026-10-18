@@ -18,7 +18,7 @@ import { apiUrl } from '@/utils/api'
 import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
-  formatWhatsAppDisplay,
+  formatEnquiryNumber,
   openWhatsAppSiteRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
@@ -369,6 +369,7 @@ export function CafePage() {
 
       openWhatsAppSiteRequest({
         businessNumber,
+        secondaryNumber,
         pageLabel: 'Café',
         headline: 'New café table request (pending confirmation) from your website.',
         name,
@@ -403,8 +404,8 @@ export function CafePage() {
     }
   }
 
-  const whatsappDisplay = formatWhatsAppDisplay(businessNumber)
-  const secondaryWhatsappDisplay = formatWhatsAppDisplay(secondaryNumber)
+  const whatsappDisplay = formatEnquiryNumber(businessNumber)
+  const secondaryWhatsappDisplay = formatEnquiryNumber(secondaryNumber)
 
   return (
     <>
@@ -970,7 +971,7 @@ export function CafePage() {
                     <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
                     {secondaryWhatsappDisplay && secondaryNumber !== businessNumber ? (
                       <>
-                        {' '}or Rosie at{' '}
+                        {' '}and{' '}
                         <span className="font-semibold text-[#128C7E]">{secondaryWhatsappDisplay}</span>
                       </>
                     ) : null}

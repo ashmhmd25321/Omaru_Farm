@@ -70,8 +70,14 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-export function needsAccountVerification(user: CustomerUser | null, verificationEnabled = false) {
-  return Boolean(verificationEnabled && user && (!user.emailVerified || !user.phoneVerified))
+export function needsAccountVerification(
+  user: CustomerUser | null,
+  verificationEnabled = false,
+  smsConfigured = false,
+) {
+  if (!verificationEnabled || !user) return false
+  if (!user.emailVerified) return true
+  return Boolean(smsConfigured && !user.phoneVerified)
 }
 
 export function CustomerAuthProvider({ children }: { children: ReactNode }) {
