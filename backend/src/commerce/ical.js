@@ -56,3 +56,52 @@ export async function fetchAndParseIcal(url) {
   const text = await res.text()
   return parseIcalEvents(text)
 }
+
+function escapeIcalText(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;')
+}
+
+function formatIcalDate(isoDate) {
+  return String(isoDate ?? '').replace(/-/g, '').slice(0, 8)
+}
+
+function formatIcalUtcStamp(date = new Date()) {
+  const iso = date.toISOString().replace(/[-:]/g, '')
+  return `${iso.slice(0, 15)}Z`
+}
+
+/**
+ * Build a publishable VCALENDAR feed.
+ * `endDate` must be exclusive (standard all-day iCal / checkout day).
+ */
+export function buildIcalCalendar({ name, events = [] }) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Omaru Farm//Stay Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcalText(name)}`,
+  ]
+  for (const event of events) {
+    const start = formatIcalDate(event.startDate)
+    const end = formatIcalDate(event.endDate)
+    if (!/^\d{8}$/.test(start) || !/^\d{8}$/.test(end)) continue
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${escapeIcalText(event.uid)}`,
+      `DTSTAMP:${formatIcalUtcStamp()}`,
+      `DTSTART;VALUE=DATE:${start}`,
+      `DTEND;VALUE=DATE:${end}`,
+      `SUMMARY:${escapeIcalText(event.summary || 'Reserved')}`,
+      'TRANSP:OPAQUE',
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR')
+  return `${lines.join('\r\n')}\r\n`
+}

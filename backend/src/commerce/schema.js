@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { pool } from '../db.js'
 import { seedShippingMatrix } from './shipping.js'
 
@@ -177,6 +178,18 @@ export async function ensureCommerceSchema() {
       CONSTRAINT fk_blocks_property FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE
     )
   `)
+
+  // Secret token for the public outbound iCal feed Airbnb/Booking.com import.
+  await addColumnIfMissing('properties', 'ical_export_token', 'VARCHAR(64) NULL')
+  const [tokenRows] = await pool.query(
+    `SELECT id FROM properties WHERE ical_export_token IS NULL OR ical_export_token = ''`,
+  )
+  for (const row of tokenRows) {
+    await pool.query(`UPDATE properties SET ical_export_token = ? WHERE id = ?`, [
+      crypto.randomBytes(24).toString('hex'),
+      row.id,
+    ])
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS stay_bookings (

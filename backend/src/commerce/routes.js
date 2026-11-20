@@ -5,7 +5,7 @@ import { pool } from '../db.js'
 import { resolveShippingQuote } from './shipping.js'
 import { auspostConfigured, validateAustralianDestination } from './auspost.js'
 import { getStripe, stripeConfigured, getPublishableKey, getCurrency, toStripeAmount } from './stripe.js'
-import { fetchAndParseIcal } from './ical.js'
+import { buildIcalCalendar, fetchAndParseIcal } from './ical.js'
 import {
   toDateOnly,
   isValidISODate,
@@ -1804,15 +1804,99 @@ export function registerCommerceRoutes(app, {
     }
   })
 
+  function publicApiBaseUrl() {
+    const raw = String(process.env.PUBLIC_API_URL || process.env.PUBLIC_SITE_URL || 'http://127.0.0.1:4000')
+      .trim()
+      .replace(/\/$/, '')
+    return raw
+  }
+
+  function propertyExportUrl(slug, token) {
+    if (!slug || !token) return null
+    return `${publicApiBaseUrl()}/api/ical/${encodeURIComponent(slug)}/${encodeURIComponent(token)}.ics`
+  }
+
+  app.get('/api/ical/:slug/:file', async (req, res) => {
+    try {
+      const slug = String(req.params.slug ?? '').trim()
+      const file = String(req.params.file ?? '').trim()
+      const tokenMatch = file.match(/^([a-f0-9]+)\.ics$/i)
+      const token = tokenMatch?.[1] ?? ''
+      if (!slug || !token) return res.status(404).type('text/plain').send('Not found')
+
+      const [rows] = await pool.query(
+        `SELECT id, slug, name, ical_export_token AS exportToken
+         FROM properties WHERE slug = ? AND is_active = 1 LIMIT 1`,
+        [slug],
+      )
+      const property = rows[0]
+      if (!property?.exportToken || property.exportToken !== token) {
+        return res.status(404).type('text/plain').send('Not found')
+      }
+
+      const [bookings] = await pool.query(
+        `SELECT id, booking_number AS bookingNumber, check_in AS checkIn, check_out AS checkOut, status
+         FROM stay_bookings
+         WHERE property_id = ?
+           AND (
+             status IN ('confirmed', 'refund_requested')
+             OR (status = 'pending_payment' AND (expires_at IS NULL OR expires_at > NOW()))
+           )
+         ORDER BY check_in ASC`,
+        [property.id],
+      )
+      const [manualBlocks] = await pool.query(
+        `SELECT id, start_date AS startDate, end_date AS endDate, note
+         FROM availability_blocks
+         WHERE property_id = ? AND source = 'manual'
+         ORDER BY start_date ASC`,
+        [property.id],
+      )
+
+      const events = [
+        ...bookings.map((b) => ({
+          uid: `stay-${b.bookingNumber || b.id}@omarufarms.com.au`,
+          startDate: toDateOnly(b.checkIn),
+          endDate: toDateOnly(b.checkOut),
+          summary: b.status === 'pending_payment' ? 'Omaru Farm hold' : 'Omaru Farm booking',
+        })),
+        ...manualBlocks.map((b) => ({
+          uid: `manual-${property.id}-${b.id}@omarufarms.com.au`,
+          startDate: toDateOnly(b.startDate),
+          endDate: toDateOnly(b.endDate),
+          summary: String(b.note || 'Omaru Farm blocked').slice(0, 120),
+        })),
+      ]
+
+      const body = buildIcalCalendar({
+        name: `${property.name} — Omaru Farm`,
+        events,
+      })
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('Content-Disposition', `inline; filename="${property.slug}.ics"`)
+      res.send(body)
+    } catch (error) {
+      sendServerError(res, 'Failed to export calendar', error)
+    }
+  })
+
   app.get('/api/admin/properties', requireAdmin, async (_req, res) => {
     try {
       const [rows] = await pool.query(
         `SELECT id, slug, name, description, nightly_rate AS nightlyRate, min_nights AS minNights,
                 max_guests AS maxGuests, cleaning_fee AS cleaningFee, ical_airbnb_url AS icalAirbnbUrl,
-                ical_booking_url AS icalBookingUrl, is_active AS isActive, sort_order AS sortOrder
+                ical_booking_url AS icalBookingUrl, ical_export_token AS icalExportToken,
+                is_active AS isActive, sort_order AS sortOrder
          FROM properties ORDER BY sort_order ASC, id ASC`,
       )
-      res.json(rows)
+      res.json(
+        rows.map((row) => ({
+          ...row,
+          icalExportUrl: propertyExportUrl(row.slug, row.icalExportToken),
+          icalExportToken: undefined,
+        })),
+      )
     } catch (error) {
       sendServerError(res, 'Failed to load properties', error)
     }
@@ -1841,6 +1925,28 @@ export function registerCommerceRoutes(app, {
       res.json({ ok: true })
     } catch (error) {
       sendServerError(res, 'Failed to update property', error)
+    }
+  })
+
+  app.post('/api/admin/properties/:id/regenerate-ical-export', requireAdmin, async (req, res) => {
+    const id = toNumber(req.params.id, 0)
+    if (!id) return res.status(400).json({ message: 'Invalid property id' })
+    try {
+      const nextToken = crypto.randomBytes(24).toString('hex')
+      const [result] = await pool.query(
+        `UPDATE properties SET ical_export_token = ? WHERE id = ? AND is_active = 1`,
+        [nextToken, id],
+      )
+      if (!result.affectedRows) return res.status(404).json({ message: 'Property not found' })
+      const [rows] = await pool.query(`SELECT slug, name FROM properties WHERE id = ? LIMIT 1`, [id])
+      const property = rows[0]
+      res.json({
+        ok: true,
+        icalExportUrl: propertyExportUrl(property?.slug, nextToken),
+        message: `Export link regenerated for ${property?.name ?? 'property'}. Update Airbnb/Booking.com Import calendar with the new URL.`,
+      })
+    } catch (error) {
+      sendServerError(res, 'Failed to regenerate export link', error)
     }
   })
 

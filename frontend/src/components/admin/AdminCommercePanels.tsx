@@ -416,6 +416,7 @@ type Property = {
   cleaningFee: number
   icalAirbnbUrl: string | null
   icalBookingUrl: string | null
+  icalExportUrl?: string | null
   isActive: boolean
 }
 
@@ -861,10 +862,15 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
               </Button>
             </CardHeader>
             <CardContent className="space-y-4">
+              <p className="text-xs text-stone">
+                Import links pull Airbnb/Booking.com dates into this website. The website calendar export is stored
+                automatically — paste it once into each platform as <strong>Import calendar</strong>.
+              </p>
               {properties.map((p) => (
-                <div key={p.id} className="space-y-2 rounded-lg border border-parchment p-3">
+                <div key={p.id} className="space-y-3 rounded-lg border border-parchment p-3">
                   <p className="font-heading text-lg">{p.name}</p>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">Nightly rate (AUD)</span>
                     <input
                       className="field"
                       type="number"
@@ -877,28 +883,94 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                         setMessage('Property saved')
                       }}
                     />
-                    <input
-                      className="field"
-                      placeholder="Airbnb iCal URL"
-                      defaultValue={p.icalAirbnbUrl ?? ''}
-                      onBlur={async (e) => {
-                        await adminFetch(`/api/admin/properties/${p.id}`, token, {
-                          method: 'PUT',
-                          body: JSON.stringify({ ...p, icalAirbnbUrl: e.target.value }),
-                        })
-                      }}
-                    />
-                    <input
-                      className="field"
-                      placeholder="Booking.com iCal URL"
-                      defaultValue={p.icalBookingUrl ?? ''}
-                      onBlur={async (e) => {
-                        await adminFetch(`/api/admin/properties/${p.id}`, token, {
-                          method: 'PUT',
-                          body: JSON.stringify({ ...p, icalBookingUrl: e.target.value }),
-                        })
-                      }}
-                    />
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">
+                        Import from Airbnb
+                      </span>
+                      <input
+                        className="field text-xs"
+                        placeholder="https://www.airbnb.com/calendar/ical/….ics"
+                        defaultValue={p.icalAirbnbUrl ?? ''}
+                        onBlur={async (e) => {
+                          await adminFetch(`/api/admin/properties/${p.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...p, icalAirbnbUrl: e.target.value }),
+                          })
+                          setMessage(`Airbnb import link saved for ${p.name}`)
+                        }}
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">
+                        Import from Booking.com
+                      </span>
+                      <input
+                        className="field text-xs"
+                        placeholder="Booking.com export iCal URL"
+                        defaultValue={p.icalBookingUrl ?? ''}
+                        onBlur={async (e) => {
+                          await adminFetch(`/api/admin/properties/${p.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...p, icalBookingUrl: e.target.value }),
+                          })
+                          setMessage(`Booking.com import link saved for ${p.name}`)
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="space-y-1 border-t border-parchment/70 pt-3">
+                    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">
+                      Website calendar export
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        className="field min-w-0 flex-1 bg-surface/40 text-xs text-charcoal"
+                        readOnly
+                        value={p.icalExportUrl ?? 'Generating…'}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="shrink-0"
+                        disabled={!p.icalExportUrl}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(p.icalExportUrl || '')
+                            setMessage(`Copied website export link for ${p.name}`)
+                          } catch {
+                            setError('Could not copy link — select and copy it manually')
+                          }
+                        }}
+                      >
+                        Copy
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={async () => {
+                          try {
+                            const result = await adminFetch<{ icalExportUrl?: string; message?: string }>(
+                              `/api/admin/properties/${p.id}/regenerate-ical-export`,
+                              token,
+                              { method: 'POST' },
+                            )
+                            setMessage(result.message ?? `Export link regenerated for ${p.name}`)
+                            await load()
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : 'Could not regenerate export link')
+                          }
+                        }}
+                      >
+                        Regenerate
+                      </Button>
+                    </div>
+                    <p className="text-xs text-stone">
+                      Read-only. Use <strong>Regenerate</strong> only if this link was shared by mistake — then update
+                      Airbnb/Booking.com Import calendar with the new URL.
+                    </p>
                   </div>
                 </div>
               ))}

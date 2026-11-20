@@ -1,5 +1,4 @@
 import { Seo } from '@/components/site/Seo'
-import { StayBookingPanel } from '@/components/stay/StayBookingPanel'
 import { motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -19,7 +18,9 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
+import { useCustomerAuth } from '@/context/CustomerAuthContext'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
 import {
@@ -29,6 +30,8 @@ import {
   openWhatsAppSiteRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
+
+type BookingFor = 'self' | 'other'
 
 type GalleryPhoto = { src: string; label: string }
 
@@ -311,6 +314,7 @@ const EXPERIENCES = [
 ]
 
 export function StayPage() {
+  const { user } = useCustomerAuth()
   const pad2 = (n: number) => `${n}`.padStart(2, '0')
   const toISODate = (d: Date) => {
     const y = d.getFullYear(); const m = pad2(d.getMonth() + 1); const day = pad2(d.getDate())
@@ -319,11 +323,15 @@ export function StayPage() {
 
   const [checkIn, setCheckIn]   = useState(() => { const d = new Date(); d.setDate(d.getDate() + 7); return toISODate(d) })
   const [checkOut, setCheckOut] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 10); return toISODate(d) })
-  const [cabin, setCabin]       = useState('The Glass Pavilion')
+  const [cabin, setCabin]       = useState('')
   const [guests, setGuests]     = useState('2 Guests')
+  const [bookingFor, setBookingFor] = useState<BookingFor>('self')
   const [fullName, setFullName] = useState('')
   const [email, setEmail]       = useState('')
   const [phone, setPhone]       = useState('')
+  const [guestFullName, setGuestFullName] = useState('')
+  const [guestEmail, setGuestEmail] = useState('')
+  const [guestPhone, setGuestPhone] = useState('')
   const [website, setWebsite]   = useState('')
   const [businessNumber, setBusinessNumber] = useState(DEFAULT_WHATSAPP_NUMBER)
   const [secondaryNumber, setSecondaryNumber] = useState(DEFAULT_WHATSAPP_SECONDARY_NUMBER)
@@ -337,6 +345,19 @@ export function StayPage() {
     () => stayGroups.flatMap((group) => group.stays),
     [stayGroups],
   )
+
+  useEffect(() => {
+    if (allBookableStays.length === 0) return
+    const stillValid = allBookableStays.some((stay) => stay.name === cabin)
+    if (!stillValid) setCabin(allBookableStays[0].name)
+  }, [allBookableStays, cabin])
+
+  const openEnquiryForStay = (stayName: string) => {
+    setCabin(stayName)
+    window.requestAnimationFrame(() => {
+      document.getElementById('book')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
   const selectedStay = useMemo(
     () => allBookableStays.find((stay) => stay.name === cabin) ?? allBookableStays[0],
@@ -418,11 +439,30 @@ export function StayPage() {
   }, [])
 
   useEffect(() => {
-    if (!allBookableStays.length) return
-    if (!allBookableStays.some((stay) => stay.name === cabin)) {
-      setCabin(allBookableStays[0]!.name)
+    if (!user) return
+    setFullName((current) => current || user.fullName || '')
+    setEmail((current) => current || user.email || '')
+    setPhone((current) => current || user.phone || '')
+  }, [user])
+
+  const applyProfileToContact = () => {
+    if (!user) return
+    setFullName(user.fullName || '')
+    setEmail(user.email || '')
+    setPhone(user.phone || '')
+  }
+
+  const handleBookingForChange = (next: BookingFor) => {
+    setBookingFor(next)
+    if (next === 'self') {
+      applyProfileToContact()
+      return
     }
-  }, [allBookableStays, cabin])
+    applyProfileToContact()
+    setGuestFullName('')
+    setGuestEmail('')
+    setGuestPhone('')
+  }
 
   const handleStayEnquiry = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -438,6 +478,15 @@ export function StayPage() {
       return
     }
 
+    if (bookingFor === 'other' && !guestFullName.trim()) {
+      setFormState({
+        loading: false,
+        success: false,
+        error: 'Please enter the guest’s full name.',
+      })
+      return
+    }
+
     if (checkOut <= checkIn) {
       setFormState({
         loading: false,
@@ -448,8 +497,20 @@ export function StayPage() {
     }
 
     const guestCount = parseInt(guests, 10) || 2
+    const bookingForLabel = bookingFor === 'self' ? 'Myself (I am the guest)' : 'Someone else'
+    const guestLines =
+      bookingFor === 'other'
+        ? [
+            `Guest name: ${guestFullName.trim()}`,
+            guestEmail.trim() ? `Guest email: ${guestEmail.trim()}` : null,
+            guestPhone.trim() ? `Guest phone: ${guestPhone.trim()}` : null,
+          ].filter(Boolean)
+        : []
+
     const apiMessage = [
       `Phone: ${trimmedPhone}`,
+      `Booking for: ${bookingForLabel}`,
+      ...guestLines,
       `Accommodation: ${cabin}`,
       `Check-in: ${checkIn}`,
       `Check-out: ${checkOut}`,
@@ -457,6 +518,14 @@ export function StayPage() {
     ].join('\n')
 
     const whatsappDetails = [
+      `*Booking for:* ${bookingForLabel}`,
+      ...(bookingFor === 'other'
+        ? [
+            `*Guest name:* ${guestFullName.trim()}`,
+            guestEmail.trim() ? `*Guest email:* ${guestEmail.trim()}` : null,
+            guestPhone.trim() ? `*Guest phone:* ${guestPhone.trim()}` : null,
+          ].filter(Boolean)
+        : []),
       `*Accommodation:* ${cabin}`,
       `*Check-in:* ${checkIn}`,
       `*Check-out:* ${checkOut}`,
@@ -493,10 +562,17 @@ export function StayPage() {
       })
 
       setFormState({ loading: false, success: true, error: '' })
-      setFullName('')
-      setEmail('')
-      setPhone('')
       setWebsite('')
+      setGuestFullName('')
+      setGuestEmail('')
+      setGuestPhone('')
+      if (user) {
+        applyProfileToContact()
+      } else {
+        setFullName('')
+        setEmail('')
+        setPhone('')
+      }
     } catch (err) {
       setFormState({
         loading: false,
@@ -730,15 +806,29 @@ export function StayPage() {
                         })}
                       </div>
 
-                      {/* Enquire link */}
-                      <a
-                        href={stay.bookingUrl ?? '#book'}
-                        target={stay.bookingUrl ? '_blank' : undefined}
-                        rel={stay.bookingUrl ? 'noreferrer' : undefined}
-                        className="mt-7 inline-flex items-center gap-2 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
-                      >
-                        {stay.bookingUrl ? (stay.bookingCta || 'View on Airbnb') : (stay.bookingCta || 'Enquire to Book Details')} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                      </a>
+                      {/* Booking links */}
+                      <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+                        {stay.bookingUrl ? (
+                          <a
+                            href={stay.bookingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
+                          >
+                            {stay.bookingCta || 'View on Airbnb'} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                          </a>
+                        ) : null}
+                        <a
+                          href="#book"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            openEnquiryForStay(stay.name)
+                          }}
+                          className="inline-flex items-center gap-2 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
+                        >
+                          Enquire to Book Details <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                        </a>
+                      </div>
                     </div>
                   </motion.div>
                 )
@@ -999,9 +1089,13 @@ export function StayPage() {
                         <select
                           value={cabin}
                           onChange={(e) => setCabin(e.target.value)}
+                          required
                           className="field w-full appearance-none pr-8"
                           aria-label="Select accommodation"
                         >
+                          {cabin && !allBookableStays.some((stay) => stay.name === cabin) ? (
+                            <option value={cabin}>{cabin}</option>
+                          ) : null}
                           {stayGroups.map((group) => (
                             <optgroup key={String(group.id)} label={group.title}>
                               {group.stays.map((stay) => (
@@ -1099,6 +1193,16 @@ export function StayPage() {
                                   View on Airbnb
                                 </a>
                               ) : null}
+                              <a
+                                href="#book"
+                                onClick={(e) => {
+                                  e.preventDefault()
+                                  if (selectedStay?.name) openEnquiryForStay(selectedStay.name)
+                                }}
+                                className="inline-flex items-center gap-1 font-body text-xs font-semibold uppercase tracking-[0.16em] text-stone transition hover:text-gold-deep"
+                              >
+                                Enquire to Book Details <ArrowRight className="h-3 w-3" aria-hidden />
+                              </a>
                             </div>
                           </div>
                         </div>
@@ -1128,50 +1232,166 @@ export function StayPage() {
                     </div>
                   </label>
 
-                  <div className="grid gap-6 sm:grid-cols-2">
+                  <fieldset className="block">
+                    <legend className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                      Who is this stay for?
+                    </legend>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-sm border px-4 py-3 transition ${
+                          bookingFor === 'self'
+                            ? 'border-gold/55 bg-gold/[0.06]'
+                            : 'border-bark/12 hover:border-bark/25'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="bookingFor"
+                          value="self"
+                          checked={bookingFor === 'self'}
+                          onChange={() => handleBookingForChange('self')}
+                          className="mt-1 accent-[var(--color-gold,#b8963e)]"
+                        />
+                        <span>
+                          <span className="block font-body text-sm font-semibold text-bark">I’m the guest</span>
+                          <span className="mt-0.5 block font-body text-xs text-stone/70">
+                            We’ll use your details for the enquiry
+                          </span>
+                        </span>
+                      </label>
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-sm border px-4 py-3 transition ${
+                          bookingFor === 'other'
+                            ? 'border-gold/55 bg-gold/[0.06]'
+                            : 'border-bark/12 hover:border-bark/25'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="bookingFor"
+                          value="other"
+                          checked={bookingFor === 'other'}
+                          onChange={() => handleBookingForChange('other')}
+                          className="mt-1 accent-[var(--color-gold,#b8963e)]"
+                        />
+                        <span>
+                          <span className="block font-body text-sm font-semibold text-bark">I’m booking for someone else</span>
+                          <span className="mt-0.5 block font-body text-xs text-stone/70">
+                            Add the guest’s details below
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                    {!user ? (
+                      <p className="mt-3 font-body text-xs text-stone/60">
+                        <Link to="/account" className="font-semibold text-gold-deep underline-offset-2 hover:underline">
+                          Sign in
+                        </Link>
+                        {' '}to fill your details from your profile.
+                      </p>
+                    ) : null}
+                  </fieldset>
+
+                  {bookingFor === 'other' ? (
+                    <div className="space-y-6 border-t border-bark/8 pt-6">
+                      <p className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                        Guest details
+                      </p>
+                      <div className="grid gap-6 sm:grid-cols-2">
+                        <label className="block sm:col-span-2">
+                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                            Guest full name
+                          </span>
+                          <input
+                            className="field mt-2 w-full"
+                            placeholder="Guest’s full name"
+                            value={guestFullName}
+                            onChange={(e) => setGuestFullName(e.target.value)}
+                            required
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                            Guest email
+                          </span>
+                          <input
+                            className="field mt-2 w-full"
+                            placeholder="guest@example.com"
+                            type="email"
+                            value={guestEmail}
+                            onChange={(e) => setGuestEmail(e.target.value)}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                            Guest phone
+                          </span>
+                          <input
+                            className="field mt-2 w-full"
+                            placeholder="+61 400 000 000"
+                            type="tel"
+                            value={guestPhone}
+                            onChange={(e) => setGuestPhone(e.target.value)}
+                            autoComplete="off"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className={bookingFor === 'other' ? 'space-y-6 border-t border-bark/8 pt-6' : 'space-y-6'}>
+                    {bookingFor === 'other' ? (
+                      <p className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                        Your contact details
+                      </p>
+                    ) : null}
+                    <div className="grid gap-6 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                          Full name
+                        </span>
+                        <input
+                          className="field mt-2 w-full"
+                          placeholder="Your name"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          required
+                          autoComplete="name"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
+                          Email
+                        </span>
+                        <input
+                          className="field mt-2 w-full"
+                          placeholder="you@example.com"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          required
+                          autoComplete="email"
+                        />
+                      </label>
+                    </div>
+
                     <label className="block">
                       <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Full name
+                        Phone number
                       </span>
                       <input
                         className="field mt-2 w-full"
-                        placeholder="Your name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="+61 400 000 000"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         required
-                        autoComplete="name"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Email
-                      </span>
-                      <input
-                        className="field mt-2 w-full"
-                        placeholder="you@example.com"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                        autoComplete="email"
+                        autoComplete="tel"
                       />
                     </label>
                   </div>
-
-                  <label className="block">
-                    <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                      Phone number
-                    </span>
-                    <input
-                      className="field mt-2 w-full"
-                      placeholder="+61 400 000 000"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      required
-                      autoComplete="tel"
-                    />
-                  </label>
 
                   {/* Submit */}
                   <div className="pt-2 text-center">
@@ -1196,8 +1416,6 @@ export function StayPage() {
             </motion.div>
           </div>
         </section>
-
-        <StayBookingPanel />
 
       </main>
 
