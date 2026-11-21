@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { AdminListPagination, ADMIN_LIST_PAGE_SIZE, paginateList } from '@/components/admin/AdminListPagination'
 import { apiUrl } from '@/utils/api'
 import { OrderItemThumb } from '@/components/order/OrderItemThumb'
 
@@ -500,6 +501,11 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null)
   const [orderQuery, setOrderQuery] = useState('')
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
+  const [ordersPage, setOrdersPage] = useState(1)
+  const [staysPage, setStaysPage] = useState(1)
+  const [holdsPage, setHoldsPage] = useState(1)
+  const [holdQuery, setHoldQuery] = useState('')
+  const [holdStatusFilter, setHoldStatusFilter] = useState<'all' | (typeof HOLD_STATUSES)[number]>('all')
   const [newRule, setNewRule] = useState({
     name: '',
     postcodePrefixes: '*',
@@ -555,6 +561,47 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
         .some((value) => value.includes(query))
     })
   }, [orderQuery, orderStatusFilter, orders])
+
+  const pagedOrders = useMemo(
+    () => paginateList(filteredOrders, ordersPage, ADMIN_LIST_PAGE_SIZE),
+    [filteredOrders, ordersPage],
+  )
+  const pagedStayBookings = useMemo(
+    () => paginateList(stayBookings, staysPage, ADMIN_LIST_PAGE_SIZE),
+    [stayBookings, staysPage],
+  )
+  const filteredHolds = useMemo(() => {
+    const query = holdQuery.trim().toLowerCase()
+    return holds.filter((hold) => {
+      if (holdStatusFilter !== 'all' && hold.status !== holdStatusFilter) return false
+      if (!query) return true
+      return [
+        hold.holdNumber,
+        hold.fullName,
+        hold.email,
+        hold.phone,
+        hold.slot,
+        hold.covers,
+        hold.notes,
+        hold.status,
+        hold.partyDate ? String(hold.partyDate).slice(0, 10) : '',
+      ]
+        .map((value) => String(value ?? '').toLowerCase())
+        .some((value) => value.includes(query))
+    })
+  }, [holdQuery, holdStatusFilter, holds])
+  const pagedHolds = useMemo(
+    () => paginateList(filteredHolds, holdsPage, ADMIN_LIST_PAGE_SIZE),
+    [filteredHolds, holdsPage],
+  )
+
+  useEffect(() => {
+    setOrdersPage(1)
+  }, [orderQuery, orderStatusFilter])
+
+  useEffect(() => {
+    setHoldsPage(1)
+  }, [holdQuery, holdStatusFilter])
 
   const updateHoldStatus = async (holdId: number, status: string) => {
     setError('')
@@ -642,7 +689,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                 No orders match this search or filter.
               </p>
             ) : null}
-            {filteredOrders.map((o) => (
+            {pagedOrders.items.map((o) => (
               <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-parchment px-3 py-2 text-sm">
                 <div>
                   <p className="font-semibold">{o.orderNumber}</p>
@@ -717,6 +764,15 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                 </div>
               </div>
             ))}
+            <AdminListPagination
+              page={pagedOrders.page}
+              totalPages={pagedOrders.totalPages}
+              total={pagedOrders.total}
+              start={pagedOrders.start}
+              end={pagedOrders.end}
+              label="orders"
+              onPageChange={setOrdersPage}
+            />
           </CardContent>
         </Card>
       ) : null}
@@ -799,7 +855,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
             </CardHeader>
             <CardContent className="space-y-2">
               {stayBookings.length === 0 ? <p className="text-sm text-stone">No stay bookings yet.</p> : null}
-              {stayBookings.map((b) => (
+              {pagedStayBookings.items.map((b) => (
                 <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-parchment px-3 py-2 text-sm">
                   <div>
                     <p className="font-semibold">
@@ -845,6 +901,15 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                   ) : null}
                 </div>
               ))}
+              <AdminListPagination
+                page={pagedStayBookings.page}
+                totalPages={pagedStayBookings.totalPages}
+                total={pagedStayBookings.total}
+                start={pagedStayBookings.start}
+                end={pagedStayBookings.end}
+                label="stay bookings"
+                onPageChange={setStaysPage}
+              />
             </CardContent>
           </Card>
           <Card>
@@ -1117,8 +1182,35 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
             <CardContent className="space-y-2">
               {holds.length === 0 ? (
                 <p className="text-sm text-stone">No table holds yet.</p>
+              ) : (
+                <div className="grid gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_180px]">
+                  <input
+                    className="field"
+                    type="search"
+                    placeholder="Search hold #, name, email, phone, date…"
+                    value={holdQuery}
+                    onChange={(e) => setHoldQuery(e.target.value)}
+                  />
+                  <select
+                    className="field"
+                    value={holdStatusFilter}
+                    onChange={(e) => setHoldStatusFilter(e.target.value as 'all' | (typeof HOLD_STATUSES)[number])}
+                  >
+                    <option value="all">All statuses</option>
+                    {HOLD_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {holds.length > 0 && filteredHolds.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-parchment p-4 text-sm text-stone">
+                  No table holds match this search or filter.
+                </p>
               ) : null}
-              {holds.map((h) => {
+              {pagedHolds.items.map((h) => {
                 const party = String(h.partyDate).slice(0, 10)
                 const expiresDay = String(h.expiresAt).slice(0, 10)
                 const phone = String(h.phone ?? '').trim()
@@ -1344,6 +1436,15 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                   </div>
                 )
               })}
+              <AdminListPagination
+                page={pagedHolds.page}
+                totalPages={pagedHolds.totalPages}
+                total={pagedHolds.total}
+                start={pagedHolds.start}
+                end={pagedHolds.end}
+                label="table holds"
+                onPageChange={setHoldsPage}
+              />
             </CardContent>
           </Card>
         </>

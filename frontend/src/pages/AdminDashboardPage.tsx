@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Seo } from '@/components/site/Seo'
 import { AdminCommercePanels } from '@/components/admin/AdminCommercePanels'
+import { AdminListPagination, ADMIN_LIST_PAGE_SIZE, paginateList } from '@/components/admin/AdminListPagination'
 import { AdminStayContentPanel } from '@/components/admin/AdminStayContentPanel'
 import {
   BarChart3,
@@ -785,6 +786,13 @@ export function AdminDashboardPage() {
   const [productListQuery, setProductListQuery] = useState('')
   const [productListCategory, setProductListCategory] = useState('')
   const [productListFeatured, setProductListFeatured] = useState<'all' | 'yes' | 'no'>('all')
+  const [productListPage, setProductListPage] = useState(1)
+  const [bookingsPage, setBookingsPage] = useState(1)
+  const [bookingQuery, setBookingQuery] = useState('')
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<'all' | Booking['status']>('all')
+  const [mediaPage, setMediaPage] = useState(1)
+  const [bookingsLoaded, setBookingsLoaded] = useState(false)
+  const [mediaLoaded, setMediaLoaded] = useState(false)
   const [newTestimonial, setNewTestimonial] = useState({
     guestName: '',
     location: '',
@@ -837,37 +845,72 @@ export function AdminDashboardPage() {
   const productListFiltersActive =
     productListQuery.trim() !== '' || productListCategory !== '' || productListFeatured !== 'all'
 
+  const pagedProducts = useMemo(
+    () => paginateList(filteredAdminProducts, productListPage, ADMIN_LIST_PAGE_SIZE),
+    [filteredAdminProducts, productListPage],
+  )
+  const filteredBookings = useMemo(() => {
+    const query = bookingQuery.trim().toLowerCase()
+    return bookings.filter((booking) => {
+      if (bookingStatusFilter !== 'all' && booking.status !== bookingStatusFilter) return false
+      if (!query) return true
+      return [
+        booking.fullName,
+        booking.email,
+        booking.message,
+        booking.source,
+        booking.adminNote,
+        booking.bookingDate ? String(booking.bookingDate).slice(0, 10) : '',
+        booking.timeFrom,
+        booking.timeUntil,
+        booking.guestCount,
+        booking.status,
+      ]
+        .map((value) => String(value ?? '').toLowerCase())
+        .some((value) => value.includes(query))
+    })
+  }, [bookingQuery, bookingStatusFilter, bookings])
+  const pagedBookings = useMemo(
+    () => paginateList(filteredBookings, bookingsPage, ADMIN_LIST_PAGE_SIZE),
+    [bookingsPage, filteredBookings],
+  )
+  const pagedMedia = useMemo(() => paginateList(media, mediaPage, ADMIN_LIST_PAGE_SIZE), [media, mediaPage])
+
+  useEffect(() => {
+    setProductListPage(1)
+  }, [productListQuery, productListCategory, productListFeatured])
+
+  useEffect(() => {
+    setBookingsPage(1)
+  }, [bookingQuery, bookingStatusFilter])
+
   useEffect(() => {
     if (expandedProductId === null) return
-    if (!filteredAdminProducts.some((p) => p.id === expandedProductId)) {
+    if (!pagedProducts.items.some((p) => p.id === expandedProductId)) {
       setExpandedProductId(null)
     }
-  }, [expandedProductId, filteredAdminProducts])
+  }, [expandedProductId, pagedProducts.items])
 
-  const loadAll = useCallback(async () => {
+  const loadCore = useCallback(async () => {
     if (!token) return
     setBusy(true)
     setError('')
     try {
-      const [p, cats, t, m, b, a, c, mediaRows, settingsRows] = await Promise.all([
+      const [p, cats, t, m, a, c, settingsRows] = await Promise.all([
         request<Product[]>('/api/admin/products', token),
         request<ProductCategory[]>('/api/admin/product-categories', token),
         request<Testimonial[]>('/api/admin/testimonials', token),
         request<MenuItem[]>('/api/admin/menu', token),
-        request<Booking[]>('/api/admin/bookings', token),
         request<AboutContent>('/api/admin/content/about', token),
         request<ContactContent>('/api/admin/content/contact', token),
-        request<MediaItem[]>('/api/admin/media', token),
         request<SiteSettings>('/api/admin/content/site-settings', token),
       ])
       setProducts(p)
       setProductCategories(cats)
       setTestimonials(t)
       setMenuItems(m)
-      setBookings(b)
       setAbout(a)
       setContact(c)
-      setMedia(mediaRows)
       setSiteSettings(settingsRows)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin data')
@@ -875,6 +918,33 @@ export function AdminDashboardPage() {
       setBusy(false)
     }
   }, [token])
+
+  const loadBookings = useCallback(async () => {
+    if (!token) return
+    try {
+      const rows = await request<Booking[]>('/api/admin/bookings', token)
+      setBookings(rows)
+      setBookingsLoaded(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load bookings')
+    }
+  }, [token])
+
+  const loadMedia = useCallback(async () => {
+    if (!token) return
+    try {
+      const rows = await request<MediaItem[]>('/api/admin/media', token)
+      setMedia(rows)
+      setMediaLoaded(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load media')
+    }
+  }, [token])
+
+  const loadAll = useCallback(async () => {
+    await loadCore()
+    await Promise.all([loadBookings(), loadMedia()])
+  }, [loadBookings, loadCore, loadMedia])
 
   useEffect(() => {
     let cancelled = false
@@ -910,8 +980,25 @@ export function AdminDashboardPage() {
   }, [])
 
   useEffect(() => {
-    loadAll()
-  }, [loadAll])
+    void loadCore()
+  }, [loadCore])
+
+  useEffect(() => {
+    if (tab === 'bookings' && !bookingsLoaded) void loadBookings()
+  }, [bookingsLoaded, loadBookings, tab])
+
+  useEffect(() => {
+    if (tab === 'media' && !mediaLoaded) void loadMedia()
+  }, [loadMedia, mediaLoaded, tab])
+
+  useEffect(() => {
+    if (!token) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [token])
 
   async function login() {
     setBusy(true)
@@ -1021,7 +1108,7 @@ export function AdminDashboardPage() {
         noindex
       />
 
-      <main className="admin-shell flex h-screen overflow-hidden bg-surface">
+      <main className="admin-shell fixed inset-0 z-40 flex overflow-hidden bg-surface">
         {/* Desktop sidebar */}
         <aside className="hidden h-full w-64 shrink-0 flex-col border-r border-parchment/60 bg-white md:flex">
           <div className="flex items-center gap-3 border-b border-parchment/60 px-5 py-5">
@@ -1157,8 +1244,8 @@ export function AdminDashboardPage() {
         ) : null}
 
         {/* Main content column — only this area scrolls */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-          <header className="sticky top-0 z-30 border-b border-parchment/60 bg-white/95 px-4 py-4 backdrop-blur sm:px-6">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="shrink-0 border-b border-parchment/60 bg-white/95 px-4 py-4 backdrop-blur sm:px-6">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <button
@@ -1190,7 +1277,7 @@ export function AdminDashboardPage() {
             </div>
           </header>
 
-          <div className="min-w-0 flex-1 px-4 py-6 sm:px-6">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {stats.map((s) => (
               <Card key={s.label}>
@@ -1709,9 +1796,9 @@ export function AdminDashboardPage() {
                         <>
                           {' '}
                           <span className="text-stone/80">
-                            {productListFiltersActive
-                              ? `Showing ${filteredAdminProducts.length} of ${products.length}.`
-                              : `${products.length} total.`}
+                            {filteredAdminProducts.length === 0
+                              ? `${products.length} total.`
+                              : `Showing ${pagedProducts.start}–${pagedProducts.end} of ${pagedProducts.total}${productListFiltersActive ? ` (filtered from ${products.length})` : ''}.`}
                           </span>
                         </>
                       ) : null}
@@ -1812,7 +1899,7 @@ export function AdminDashboardPage() {
                     ) : (
                   <div className="overflow-hidden rounded-2xl border border-gold/18 bg-surface shadow-[0_8px_28px_rgba(26,18,8,0.05)]">
                     <ul className="divide-y divide-gold/10" role="list">
-                      {filteredAdminProducts.map((p) => {
+                      {pagedProducts.items.map((p) => {
                         const isOpen = expandedProductId === p.id
                         return (
                           <li key={p.id} className="bg-[linear-gradient(165deg,rgba(249,249,247,0.8)_0%,transparent_50%)]">
@@ -2176,6 +2263,18 @@ export function AdminDashboardPage() {
                         )
                       })}
                     </ul>
+                    <AdminListPagination
+                      page={pagedProducts.page}
+                      totalPages={pagedProducts.totalPages}
+                      total={pagedProducts.total}
+                      start={pagedProducts.start}
+                      end={pagedProducts.end}
+                      label={productListFiltersActive ? 'matching products' : 'products'}
+                      onPageChange={(page) => {
+                        setExpandedProductId(null)
+                        setProductListPage(page)
+                      }}
+                    />
                   </div>
                     )}
                   </>
@@ -2805,70 +2904,113 @@ export function AdminDashboardPage() {
               <Card>
                 <CardHeader><CardTitle>Bookings ({bookings.length})</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
-                  {bookings.length === 0 ? (
+                  {!bookingsLoaded ? (
+                    <p className="flex items-center gap-2 text-sm text-stone">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      Loading bookings…
+                    </p>
+                  ) : bookings.length === 0 ? (
                     <p className="text-sm text-stone">No bookings yet.</p>
                   ) : (
-                    bookings.map((b) => (
-                      <div key={b.id} className="rounded-xl border border-gold/15 bg-surface p-3">
-                        <p className="text-sm text-charcoal">
-                          <span className="text-stone">Name:</span> {b.fullName || '—'}
-                        </p>
-                        <p className="text-sm text-charcoal">
-                          <span className="text-stone">Email:</span> {b.email || '—'}
-                        </p>
-                        <p className="text-sm text-charcoal">
-                          <span className="text-stone">Date:</span>{' '}
-                          {b.bookingDate ? String(b.bookingDate).slice(0, 10) : '—'}
-                        </p>
-                        <p className="mt-1 text-sm text-bark">{b.message || 'No message'}</p>
-                        <p className="mt-1 text-xs text-stone">
-                          {b.source || 'website'}
-                          {b.guestCount ? ` · ${b.guestCount} guests` : ''}
-                          {b.timeFrom && b.timeUntil ? ` · ${b.timeFrom}-${b.timeUntil}` : ''}
-                        </p>
-
-                        <div className="mt-3 grid gap-2 md:grid-cols-3">
-                          <select
-                            className="field"
-                            value={b.status}
-                            onChange={(e) => {
-                              const next = e.target.value as Booking['status']
-                              setBookings((rows) => rows.map((x) => (x.id === b.id ? { ...x, status: next } : x)))
-                            }}
-                          >
-                            <option value="new">New</option>
-                            <option value="confirmed">Confirmed</option>
-                            <option value="closed">Closed</option>
-                          </select>
-                          <textarea
-                            className="field min-h-20 md:col-span-2"
-                            placeholder="Admin note"
-                            value={b.adminNote ?? ''}
-                            onChange={(e) =>
-                              setBookings((rows) => rows.map((x) => (x.id === b.id ? { ...x, adminNote: e.target.value } : x)))
-                            }
+                    <>
+                      <div className="grid gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_180px]">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/45" aria-hidden />
+                          <input
+                            className="field pl-10"
+                            type="search"
+                            placeholder="Search name, email, date, message…"
+                            value={bookingQuery}
+                            onChange={(e) => setBookingQuery(e.target.value)}
                           />
-                          <div className="md:col-span-3">
-                            <Button
-                              variant="outline"
-                              onClick={async () => {
-                                try {
-                                  await request(`/api/admin/bookings/${b.id}`, token, {
-                                    method: 'PUT',
-                                    body: JSON.stringify({ status: b.status, adminNote: b.adminNote ?? '' }),
-                                  })
-                                  setMessage('Booking updated')
-                                } catch (err) {
-                                  setError(err instanceof Error ? err.message : 'Failed to update booking')
-                                }
+                        </div>
+                        <select
+                          className="field"
+                          value={bookingStatusFilter}
+                          onChange={(e) => setBookingStatusFilter(e.target.value as 'all' | Booking['status'])}
+                        >
+                          <option value="all">All statuses</option>
+                          <option value="new">New</option>
+                          <option value="confirmed">Confirmed</option>
+                          <option value="closed">Closed</option>
+                        </select>
+                      </div>
+                      {filteredBookings.length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-gold/20 p-4 text-sm text-stone">
+                          No bookings match this search or filter.
+                        </p>
+                      ) : null}
+                      {pagedBookings.items.map((b) => (
+                        <div key={b.id} className="rounded-xl border border-gold/15 bg-surface p-3">
+                          <p className="text-sm text-charcoal">
+                            <span className="text-stone">Name:</span> {b.fullName || '—'}
+                          </p>
+                          <p className="text-sm text-charcoal">
+                            <span className="text-stone">Email:</span> {b.email || '—'}
+                          </p>
+                          <p className="text-sm text-charcoal">
+                            <span className="text-stone">Date:</span>{' '}
+                            {b.bookingDate ? String(b.bookingDate).slice(0, 10) : '—'}
+                          </p>
+                          <p className="mt-1 text-sm text-bark">{b.message || 'No message'}</p>
+                          <p className="mt-1 text-xs text-stone">
+                            {b.source || 'website'}
+                            {b.guestCount ? ` · ${b.guestCount} guests` : ''}
+                            {b.timeFrom && b.timeUntil ? ` · ${b.timeFrom}-${b.timeUntil}` : ''}
+                          </p>
+
+                          <div className="mt-3 grid gap-2 md:grid-cols-3">
+                            <select
+                              className="field"
+                              value={b.status}
+                              onChange={(e) => {
+                                const next = e.target.value as Booking['status']
+                                setBookings((rows) => rows.map((x) => (x.id === b.id ? { ...x, status: next } : x)))
                               }}
                             >
-                              Save Booking Status
-                            </Button>
+                              <option value="new">New</option>
+                              <option value="confirmed">Confirmed</option>
+                              <option value="closed">Closed</option>
+                            </select>
+                            <textarea
+                              className="field min-h-20 md:col-span-2"
+                              placeholder="Admin note"
+                              value={b.adminNote ?? ''}
+                              onChange={(e) =>
+                                setBookings((rows) => rows.map((x) => (x.id === b.id ? { ...x, adminNote: e.target.value } : x)))
+                              }
+                            />
+                            <div className="md:col-span-3">
+                              <Button
+                                variant="outline"
+                                onClick={async () => {
+                                  try {
+                                    await request(`/api/admin/bookings/${b.id}`, token, {
+                                      method: 'PUT',
+                                      body: JSON.stringify({ status: b.status, adminNote: b.adminNote ?? '' }),
+                                    })
+                                    setMessage('Booking updated')
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Failed to update booking')
+                                  }
+                                }}
+                              >
+                                Save Booking Status
+                              </Button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))
+                      ))}
+                      <AdminListPagination
+                        page={pagedBookings.page}
+                        totalPages={pagedBookings.totalPages}
+                        total={pagedBookings.total}
+                        start={pagedBookings.start}
+                        end={pagedBookings.end}
+                        label="bookings"
+                        onPageChange={setBookingsPage}
+                      />
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -2911,7 +3053,7 @@ export function AdminDashboardPage() {
                           const payload = (await res.json()) as { url: string }
                           setMessage(`Uploaded: ${payload.url}`)
                           setUploadFile(null)
-                          await loadAll()
+                          await loadMedia()
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Failed to upload image')
                         }
@@ -2939,54 +3081,70 @@ export function AdminDashboardPage() {
               <Card>
                 <CardHeader><CardTitle>Media Library ({media.length})</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
-                  {media.length === 0 ? (
+                  {!mediaLoaded ? (
+                    <p className="flex items-center gap-2 text-sm text-stone">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      Loading media…
+                    </p>
+                  ) : media.length === 0 ? (
                     <p className="text-sm text-stone">No uploaded files yet.</p>
                   ) : (
-                    media.map((m) => (
-                      <div key={m.name} className="rounded-xl border border-gold/15 bg-surface p-3">
-                        <div className="grid gap-3 md:grid-cols-12 md:items-center">
-                          <div className="md:col-span-2">
-                            <img src={m.url} alt={m.name} className="h-16 w-16 rounded-lg border border-gold/20 object-cover" loading="lazy" />
-                          </div>
-                          <div className="md:col-span-7">
-                            <p className="text-sm text-charcoal">{m.name}</p>
-                            <p className="mt-1 text-xs text-stone">
-                              {Math.ceil(m.size / 1024)} KB · {new Date(m.updatedAt).toLocaleString()}
-                            </p>
-                            <p className="mt-1 text-xs text-gold/85">{m.url}</p>
-                          </div>
-                          <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
-                            <Button
-                              variant="outline"
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(m.url)
-                                  setMessage(`Copied URL: ${m.url}`)
-                                } catch {
-                                  setError('Could not copy URL')
-                                }
-                              }}
-                            >
-                              Copy URL
-                            </Button>
-                            <Button
-                              variant="outline"
-                              onClick={async () => {
-                                try {
-                                  await request(`/api/admin/media/${encodeURIComponent(m.name)}`, token, { method: 'DELETE' })
-                                  setMedia((rows) => rows.filter((x) => x.name !== m.name))
-                                  setMessage('File deleted')
-                                } catch (err) {
-                                  setError(err instanceof Error ? err.message : 'Failed to delete file')
-                                }
-                              }}
-                            >
-                              Delete
-                            </Button>
+                    <>
+                      {pagedMedia.items.map((m) => (
+                        <div key={m.name} className="rounded-xl border border-gold/15 bg-surface p-3">
+                          <div className="grid gap-3 md:grid-cols-12 md:items-center">
+                            <div className="md:col-span-2">
+                              <img src={m.url} alt={m.name} className="h-16 w-16 rounded-lg border border-gold/20 object-cover" loading="lazy" />
+                            </div>
+                            <div className="md:col-span-7">
+                              <p className="text-sm text-charcoal">{m.name}</p>
+                              <p className="mt-1 text-xs text-stone">
+                                {Math.ceil(m.size / 1024)} KB · {new Date(m.updatedAt).toLocaleString()}
+                              </p>
+                              <p className="mt-1 text-xs text-gold/85">{m.url}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
+                              <Button
+                                variant="outline"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(m.url)
+                                    setMessage(`Copied URL: ${m.url}`)
+                                  } catch {
+                                    setError('Could not copy URL')
+                                  }
+                                }}
+                              >
+                                Copy URL
+                              </Button>
+                              <Button
+                                variant="outline"
+                                onClick={async () => {
+                                  try {
+                                    await request(`/api/admin/media/${encodeURIComponent(m.name)}`, token, { method: 'DELETE' })
+                                    setMedia((rows) => rows.filter((x) => x.name !== m.name))
+                                    setMessage('File deleted')
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Failed to delete file')
+                                  }
+                                }}
+                              >
+                                Delete
+                              </Button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))
+                      ))}
+                      <AdminListPagination
+                        page={pagedMedia.page}
+                        totalPages={pagedMedia.totalPages}
+                        total={pagedMedia.total}
+                        start={pagedMedia.start}
+                        end={pagedMedia.end}
+                        label="files"
+                        onPageChange={setMediaPage}
+                      />
+                    </>
                   )}
                 </CardContent>
               </Card>
