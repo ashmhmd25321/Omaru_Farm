@@ -321,9 +321,10 @@ export function StayPage() {
   )
 
   useEffect(() => {
-    if (allBookableStays.length === 0) return
-    const stillValid = allBookableStays.some((stay) => stay.name === cabin)
-    if (!stillValid) setCabin(allBookableStays[0].name)
+    if (allBookableStays.length === 0 || cabin) return
+    // Default once only — do not reset when the booking dropdown picks an API property
+    // that is not listed in the CMS cards (e.g. Daisy / Daphne).
+    setCabin(allBookableStays[0].name)
   }, [allBookableStays, cabin])
 
   const openBookingForStay = (stayName: string) => {
@@ -817,6 +818,7 @@ export function StayPage() {
               <StayBookingPanel
                 embedded
                 initialPropertyName={cabin}
+                onPropertyChange={(name) => setCabin(name)}
                 whatsappNumber={businessNumber}
                 whatsappSecondary={secondaryNumber}
               />

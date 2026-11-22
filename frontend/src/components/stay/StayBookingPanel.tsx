@@ -105,6 +105,8 @@ export type StayBookingPanelProps = {
   /** Match property by display name from Stay page listings */
   initialPropertyName?: string
   initialPropertyId?: number
+  /** Keep parent stay CTA state in sync when guest changes the dropdown */
+  onPropertyChange?: (name: string, id: number) => void
   /** When true, omit outer section chrome (Stay page provides heading) */
   embedded?: boolean
   whatsappNumber?: string
@@ -115,6 +117,7 @@ export type StayBookingPanelProps = {
 export function StayBookingPanel({
   initialPropertyName,
   initialPropertyId,
+  onPropertyChange,
   embedded = false,
   whatsappNumber,
   whatsappSecondary,
@@ -179,20 +182,28 @@ export function StayBookingPanel({
       .catch(() => undefined)
   }, [])
 
+  // Prefill from parent CTAs / first property only when those inputs change —
+  // never re-assert on propertyId, or the dropdown cannot leave the default (Rose).
   useEffect(() => {
     if (properties.length === 0) return
     const byId = initialPropertyId
       ? properties.find((p) => p.id === initialPropertyId)
       : undefined
-    const byName = initialPropertyName
-      ? properties.find((p) => p.name.toLowerCase() === initialPropertyName.toLowerCase()) ||
-        properties.find((p) =>
-          p.name.toLowerCase().includes(initialPropertyName.toLowerCase().split(' ')[0] || ''),
-        )
+    const token = String(initialPropertyName ?? '')
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)[0]
+    const byName = token
+      ? properties.find((p) => p.name.toLowerCase() === String(initialPropertyName).trim().toLowerCase()) ||
+        properties.find((p) => token.length >= 3 && p.name.toLowerCase().includes(token))
       : undefined
-    const next = byId ?? byName ?? properties[0]
-    if (next && propertyId !== next.id) setPropertyId(next.id)
-  }, [properties, initialPropertyId, initialPropertyName, propertyId])
+    const preferred = byId ?? byName
+    if (preferred) {
+      setPropertyId(preferred.id)
+      return
+    }
+    setPropertyId((current) => (current === '' ? properties[0].id : current))
+  }, [properties, initialPropertyId, initialPropertyName])
 
   useEffect(() => {
     if (!propertyId) return
@@ -361,7 +372,10 @@ export function StayBookingPanel({
               className="field w-full"
               value={propertyId}
               onChange={(e) => {
-                setPropertyId(Number(e.target.value))
+                const nextId = Number(e.target.value)
+                setPropertyId(nextId)
+                const next = properties.find((p) => p.id === nextId)
+                if (next) onPropertyChange?.(next.name, next.id)
                 setClientSecret('')
                 setError('')
               }}
