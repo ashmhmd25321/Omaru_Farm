@@ -78,8 +78,10 @@ function getClientIp(req) {
 }
 
 const tableHoldAttemptMap = new Map()
+const tableHoldEmailAttemptMap = new Map()
 const TABLE_HOLD_WINDOW_MS = Number(process.env.TABLE_HOLD_WINDOW_MS ?? 15 * 60 * 1000)
-const TABLE_HOLD_MAX_ATTEMPTS = Number(process.env.TABLE_HOLD_MAX_ATTEMPTS ?? 8)
+const TABLE_HOLD_MAX_ATTEMPTS = Number(process.env.TABLE_HOLD_MAX_ATTEMPTS ?? 5)
+const TABLE_HOLD_EMAIL_MAX_ATTEMPTS = Number(process.env.TABLE_HOLD_EMAIL_MAX_ATTEMPTS ?? 3)
 
 function consumeWindowedAttempt(store, key, windowMs) {
   const now = Date.now()
@@ -1333,16 +1335,10 @@ export function registerCommerceRoutes(app, {
 
   app.post('/api/table-holds', async (req, res) => {
     const ip = getClientIp(req)
-    const retryAfter = checkWindowedLimit(tableHoldAttemptMap, ip, TABLE_HOLD_MAX_ATTEMPTS)
-    if (retryAfter !== null) {
-      res.setHeader('Retry-After', String(retryAfter))
-      return res.status(429).json({ message: `Too many table requests. Try again in ${retryAfter}s.` })
-    }
-    consumeWindowedAttempt(tableHoldAttemptMap, ip, TABLE_HOLD_WINDOW_MS)
-
     const body = req.body ?? {}
-    // Honeypot — bots that fill hidden "website" get a fake success.
+    // Honeypot — bots that fill hidden "website" get a fake success (still rate-limited by IP).
     if (body.website) {
+      consumeWindowedAttempt(tableHoldAttemptMap, ip, TABLE_HOLD_WINDOW_MS)
       return res.status(202).json({
         message: 'Request received — pending confirmation from our team.',
         status: 'pending',
@@ -1369,6 +1365,27 @@ export function registerCommerceRoutes(app, {
     if (!isValidISODate(normalizedPartyDate)) {
       return res.status(400).json({ message: 'Please enter a valid dining date.' })
     }
+
+    const ipRetryAfter = checkWindowedLimit(tableHoldAttemptMap, ip, TABLE_HOLD_MAX_ATTEMPTS)
+    if (ipRetryAfter !== null) {
+      res.setHeader('Retry-After', String(ipRetryAfter))
+      return res.status(429).json({
+        message: `Too many table requests from this network. Try again in ${ipRetryAfter}s.`,
+      })
+    }
+    const emailRetryAfter = checkWindowedLimit(
+      tableHoldEmailAttemptMap,
+      email,
+      TABLE_HOLD_EMAIL_MAX_ATTEMPTS,
+    )
+    if (emailRetryAfter !== null) {
+      res.setHeader('Retry-After', String(emailRetryAfter))
+      return res.status(429).json({
+        message: `Too many table requests for this email. Try again in ${emailRetryAfter}s.`,
+      })
+    }
+    consumeWindowedAttempt(tableHoldAttemptMap, ip, TABLE_HOLD_WINDOW_MS)
+    consumeWindowedAttempt(tableHoldEmailAttemptMap, email, TABLE_HOLD_WINDOW_MS)
     if (isPastDate(normalizedPartyDate)) {
       return res.status(400).json({ message: 'Please choose today or a future dining date.' })
     }
@@ -1493,9 +1510,11 @@ export function registerCommerceRoutes(app, {
       const scheduleChanged =
         partyDate !== existingPartyDate || slot !== existingSlot || covers !== existingCovers
       const bodyKeys = Object.keys(body)
-      const statusOnly = bodyKeys.length === 1 && body.status !== undefined
+      const statusOnly =
+        body.status !== undefined &&
+        bodyKeys.every((key) => key === 'status' || key === 'notes')
 
-      // Status-only changes (Confirm / Decline / dropdown) must never be blocked by
+      // Status-only changes (Confirm / Decline / Spam) must never be blocked by
       // open-day / capacity re-checks — those only apply when admin moves the booking.
       if (!statusOnly && scheduleChanged && ACTIVE_HOLD_STATUSES.includes(status)) {
         const availability = await getCafeAvailability(partyDate, slot, covers, id, {

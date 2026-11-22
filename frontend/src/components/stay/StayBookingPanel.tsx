@@ -144,6 +144,7 @@ export function StayBookingPanel({
   const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(null)
   const [checkoutEnabled, setCheckoutEnabled] = useState(true)
   const [confirmedBooking, setConfirmedBooking] = useState('')
+  const [confirmedEmail, setConfirmedEmail] = useState('')
   const [error, setError] = useState('')
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [blocks, setBlocks] = useState<AvailabilityBlock[]>([])
@@ -241,6 +242,7 @@ export function StayBookingPanel({
   const resetForNewBooking = () => {
     setClientSecret('')
     setConfirmedBooking('')
+    setConfirmedEmail('')
     setBookingId(0)
     setBookingNumber('')
     setPayTotal(0)
@@ -313,12 +315,28 @@ export function StayBookingPanel({
           </div>
           <p className="font-heading text-2xl font-semibold text-charcoal">Stay confirmed</p>
           <p className="mx-auto mt-2 max-w-sm text-sm text-stone">
-            Booking <span className="font-semibold text-charcoal">{confirmedBooking}</span> is paid. A confirmation
-            email will follow, and you can view the stay in My account.
+            Booking <span className="font-semibold text-charcoal">{confirmedBooking}</span> is paid.
+            {confirmedEmail ? (
+              <>
+                {' '}
+                A confirmation email was sent to{' '}
+                <span className="font-semibold text-charcoal break-all">{confirmedEmail}</span>
+                {' '}— check that inbox (and spam).
+              </>
+            ) : (
+              <> A confirmation email will follow.</>
+            )}{' '}
+            You can also view the stay in My account.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button asChild>
-              <Link to={`/account?paid=1&stay=${encodeURIComponent(confirmedBooking)}`}>View in My account</Link>
+              <Link
+                to={`/account?paid=1&stay=${encodeURIComponent(confirmedBooking)}${
+                  confirmedEmail ? `&email=${encodeURIComponent(confirmedEmail)}` : ''
+                }`}
+              >
+                View in My account
+              </Link>
             </Button>
             <Button type="button" variant="outline" onClick={resetForNewBooking}>
               Book another stay
@@ -551,6 +569,7 @@ export function StayBookingPanel({
               bookingNumber={bookingNumber}
               onPaid={() => {
                 setConfirmedBooking(bookingNumber || 'confirmed')
+                setConfirmedEmail(email.trim())
                 setClientSecret('')
               }}
             />

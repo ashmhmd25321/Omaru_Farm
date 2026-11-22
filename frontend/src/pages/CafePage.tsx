@@ -139,6 +139,7 @@ export function CafePage() {
   const [formState, setFormState] = useState({ loading: false, success: false, error: '' })
   const [lastHoldNumber, setLastHoldNumber] = useState('')
   const [lastHoldSummary, setLastHoldSummary] = useState('')
+  const [lastHoldEmail, setLastHoldEmail] = useState('')
   const [availability, setAvailability] = useState<CafeAvailability | null>(null)
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
 
@@ -362,8 +363,10 @@ export function CafePage() {
       }).catch(() => null)
 
       const holdNumber = String(holdPayload?.holdNumber ?? '').trim()
+      const submittedEmail = email.trim()
       setLastHoldNumber(holdNumber)
       setLastHoldSummary(`${prettyDate} · ${timeSlot} · ${guestCount} guests`)
+      setLastHoldEmail(submittedEmail)
       setFormState({ loading: false, success: true, error: '' })
       setName('')
       setEmail('')
@@ -958,6 +961,13 @@ export function CafePage() {
                       {lastHoldSummary ? ` · ${lastHoldSummary}` : ''}
                     </p>
                   ) : null}
+                  {lastHoldEmail ? (
+                    <p className="mx-auto mt-3 max-w-sm font-body text-sm text-charcoal">
+                      Confirmation details were sent to{' '}
+                      <span className="font-semibold break-all">{lastHoldEmail}</span>. Please check that inbox
+                      (and spam).
+                    </p>
+                  ) : null}
                   <p className="mx-auto mt-3 max-w-sm font-body text-xs text-stone">
                     We&apos;ll confirm by phone or email. Optional: message us on WhatsApp at{' '}
                     <a
@@ -990,6 +1000,7 @@ export function CafePage() {
                       setFormState({ loading: false, success: false, error: '' })
                       setLastHoldNumber('')
                       setLastHoldSummary('')
+                      setLastHoldEmail('')
                     }}
                     className="mt-5 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
                   >

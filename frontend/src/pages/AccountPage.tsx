@@ -511,6 +511,7 @@ export function AccountPage() {
   const paid = params.get('paid')
   const paidOrder = params.get('order')
   const paidStay = params.get('stay')
+  const paidEmail = String(params.get('email') ?? '').trim()
 
   const loadAccount = async () => {
     const [o, s, c] = await Promise.all([
@@ -548,8 +549,15 @@ export function AccountPage() {
 
   const paidBanner = paid ? (
     <p className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-      Payment received{paidOrder ? ` for order ${paidOrder}` : paidStay ? ` for stay ${paidStay}` : ''}. Sign in (or create an account)
-      using the same email you paid with to view it here.
+      Payment received{paidOrder ? ` for order ${paidOrder}` : paidStay ? ` for stay ${paidStay}` : ''}.
+      {paidEmail ? (
+        <>
+          {' '}
+          Confirmation was sent to <span className="font-semibold break-all">{paidEmail}</span> — check that inbox
+          (and spam).
+        </>
+      ) : null}{' '}
+      Sign in (or create an account) using the same email you paid with to view it here.
     </p>
   ) : null
 
@@ -584,6 +592,17 @@ export function AccountPage() {
           {paid ? (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900 shadow-sm">
               Payment received{paidOrder ? ` — order ${paidOrder}` : paidStay ? ` — stay ${paidStay}` : ''}. Thank you.
+              {paidEmail ? (
+                <>
+                  {' '}
+                  A confirmation email was sent to <span className="font-semibold break-all">{paidEmail}</span>.
+                </>
+              ) : user.email ? (
+                <>
+                  {' '}
+                  A confirmation email was sent to <span className="font-semibold break-all">{user.email}</span>.
+                </>
+              ) : null}
             </div>
           ) : null}
 

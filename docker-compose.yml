@@ -81,6 +81,10 @@ services:
       TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      # Café table-hold abuse limits (IP + email)
+      TABLE_HOLD_MAX_ATTEMPTS: ${TABLE_HOLD_MAX_ATTEMPTS:-5}
+      TABLE_HOLD_EMAIL_MAX_ATTEMPTS: ${TABLE_HOLD_EMAIL_MAX_ATTEMPTS:-3}
+      TABLE_HOLD_WINDOW_MS: ${TABLE_HOLD_WINDOW_MS:-900000}
     volumes:
       - uploads_data:/app/uploads
     # API is reached via frontend nginx proxy only — do not publish 4000 publicly.

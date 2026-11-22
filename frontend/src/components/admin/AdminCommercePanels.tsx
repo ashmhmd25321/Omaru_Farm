@@ -505,7 +505,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
   const [staysPage, setStaysPage] = useState(1)
   const [holdsPage, setHoldsPage] = useState(1)
   const [holdQuery, setHoldQuery] = useState('')
-  const [holdStatusFilter, setHoldStatusFilter] = useState<'all' | (typeof HOLD_STATUSES)[number]>('all')
+  const [holdStatusFilter, setHoldStatusFilter] = useState<'all' | (typeof HOLD_STATUSES)[number]>('pending')
   const [newRule, setNewRule] = useState({
     name: '',
     postcodePrefixes: '*',
@@ -603,24 +603,48 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
     setHoldsPage(1)
   }, [holdQuery, holdStatusFilter])
 
-  const updateHoldStatus = async (holdId: number, status: string) => {
+  const updateHoldStatus = async (
+    holdId: number,
+    status: string,
+    extras?: { notes?: string; message?: string },
+  ) => {
     setError('')
     setMessage('')
     try {
+      const body: Record<string, string> = { status }
+      if (extras?.notes !== undefined) body.notes = extras.notes
       const result = await adminFetch<{ ok: boolean; hold?: TableHold }>(`/api/admin/table-holds/${holdId}`, token, {
         method: 'PUT',
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(body),
       })
       if (result.hold) {
         setHolds((rows) => rows.map((row) => (row.id === holdId ? { ...row, ...result.hold! } : row)))
       } else {
-        setHolds((rows) => rows.map((row) => (row.id === holdId ? { ...row, status } : row)))
+        setHolds((rows) =>
+          rows.map((row) =>
+            row.id === holdId
+              ? { ...row, status, ...(extras?.notes !== undefined ? { notes: extras.notes } : {}) }
+              : row,
+          ),
+        )
       }
-      setMessage(`Status updated to ${status}`)
+      setMessage(extras?.message ?? `Status updated to ${status}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to update status')
       await load()
     }
+  }
+
+  const declineHoldAsSpam = async (hold: TableHold) => {
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const existing = String(hold.notes ?? '').trim()
+    const tagged = existing.includes('[spam]')
+      ? existing
+      : [`[spam] marked ${stamp}`, existing].filter(Boolean).join('\n')
+    await updateHoldStatus(hold.id, 'declined', {
+      notes: tagged,
+      message: `${hold.holdNumber} declined as spam`,
+    })
   }
 
   return (
@@ -1175,15 +1199,16 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
             <CardHeader>
               <CardTitle>Table holds</CardTitle>
               <p className="mt-1 text-xs font-normal text-stone">
-                New requests start as <strong>pending</strong>. Confirm after WhatsApp/phone, or decline/cancel to free capacity.
-                Use <strong>Edit</strong> to change date, time, guests, or guest details after speaking with the customer.
+                Defaults to <strong>pending</strong>. Confirm after contacting the guest, or use{' '}
+                <strong>Decline</strong> / <strong>Spam</strong> to free capacity. Edit to change date, time, guests,
+                or guest details.
               </p>
             </CardHeader>
             <CardContent className="space-y-2">
               {holds.length === 0 ? (
                 <p className="text-sm text-stone">No table holds yet.</p>
               ) : (
-                <div className="grid gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_180px]">
+                <div className="grid gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
                   <input
                     className="field"
                     type="search"
@@ -1203,11 +1228,46 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                       </option>
                     ))}
                   </select>
+                  {holdStatusFilter === 'pending' && filteredHolds.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 border-red-300 px-3 text-xs text-red-700 hover:bg-red-50"
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            `Decline all ${filteredHolds.length} pending holds in this list as spam?`,
+                          )
+                        ) {
+                          return
+                        }
+                        void (async () => {
+                          for (const hold of filteredHolds) {
+                            if (hold.status === 'pending') await declineHoldAsSpam(hold)
+                          }
+                        })()
+                      }}
+                    >
+                      Spam all pending
+                    </Button>
+                  ) : null}
                 </div>
               )}
               {holds.length > 0 && filteredHolds.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-parchment p-4 text-sm text-stone">
                   No table holds match this search or filter.
+                  {holdStatusFilter !== 'all' ? (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="font-semibold text-gold-deep underline-offset-2 hover:underline"
+                        onClick={() => setHoldStatusFilter('all')}
+                      >
+                        Show all
+                      </button>
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               {pagedHolds.items.map((h) => {
@@ -1292,10 +1352,18 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                               <Button
                                 type="button"
                                 variant="outline"
-                                className="h-8 px-3 text-xs"
+                                className="h-8 border-stone/40 px-3 text-xs text-stone hover:bg-stone/5"
                                 onClick={() => void updateHoldStatus(h.id, 'declined')}
                               >
                                 Decline
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-8 border-red-300 px-3 text-xs text-red-700 hover:bg-red-50"
+                                onClick={() => void declineHoldAsSpam(h)}
+                              >
+                                Spam
                               </Button>
                             </>
                           ) : null}

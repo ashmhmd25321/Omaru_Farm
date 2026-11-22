@@ -59,11 +59,13 @@ function NewCardPayForm({
   orderTotal,
   orderId,
   orderNumber,
+  email,
   onPaid,
 }: {
   orderTotal: number
   orderId: number
   orderNumber: string
+  email?: string
   onPaid: () => void
 }) {
   const stripe = useStripe()
@@ -76,10 +78,13 @@ function NewCardPayForm({
     if (!stripe || !elements) return
     setBusy(true)
     setError('')
+    const returnQs = new URLSearchParams({ paid: '1' })
+    if (orderNumber) returnQs.set('order', orderNumber)
+    if (email) returnQs.set('email', email)
     const result = await stripe.confirmPayment({
       elements,
       redirect: 'if_required',
-      confirmParams: { return_url: `${window.location.origin}/account?paid=1&order=${encodeURIComponent(orderNumber)}` },
+      confirmParams: { return_url: `${window.location.origin}/account?${returnQs.toString()}` },
     })
     if (result.error) {
       setBusy(false)
@@ -300,8 +305,12 @@ export function CheckoutPage() {
 
   const selectedCard = savedCards.find((c) => c.id === payWith)
   const onPaid = () => {
+    const paidEmail = form.email.trim()
     clear()
-    navigate(`/account?paid=1${orderNumber ? `&order=${encodeURIComponent(orderNumber)}` : ''}`)
+    const qs = new URLSearchParams({ paid: '1' })
+    if (orderNumber) qs.set('order', orderNumber)
+    if (paidEmail) qs.set('email', paidEmail)
+    navigate(`/account?${qs.toString()}`)
   }
 
   if (lines.length === 0 && !clientSecret) {
@@ -445,6 +454,7 @@ export function CheckoutPage() {
                     orderTotal={orderTotal}
                     orderId={orderId}
                     orderNumber={orderNumber}
+                    email={form.email.trim()}
                     onPaid={onPaid}
                   />
                 </Elements>
