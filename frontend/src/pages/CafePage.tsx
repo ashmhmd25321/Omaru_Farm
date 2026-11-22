@@ -318,14 +318,6 @@ export function CafePage() {
 
     const guestCount = selectedCovers
     const notesText = notes.trim()
-    const apiMessage = [
-      `Phone: ${trimmedPhone}`,
-      `Guests: ${guests}`,
-      `Time: ${timeSlot}`,
-      notesText ? `Notes: ${notesText}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
 
     try {
       const holdRes = await fetch(apiUrl('/api/table-holds'), {
@@ -348,19 +340,8 @@ export function CafePage() {
         throw new Error(holdPayload?.message ?? 'This service is fully booked. Please choose another time.')
       }
 
-      await fetch(apiUrl('/api/bookings'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: name,
-          email,
-          bookingDate: selectedDate,
-          source: 'cafe',
-          guestCount,
-          message: apiMessage,
-          website,
-        }),
-      }).catch(() => null)
+      // Table hold is the single source of truth (and already emails guest + farm).
+      // Do not also POST /api/bookings — that sent a second identical confirmation.
 
       const holdNumber = String(holdPayload?.holdNumber ?? '').trim()
       const submittedEmail = email.trim()
