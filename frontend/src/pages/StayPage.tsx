@@ -1,11 +1,11 @@
 import { Seo } from '@/components/site/Seo'
+import { StayBookingPanel } from '@/components/stay/StayBookingPanel'
 import { motion } from 'framer-motion'
 import {
   ArrowRight,
   BedDouble,
   Bird,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Leaf,
@@ -18,20 +18,14 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { useCustomerAuth } from '@/context/CustomerAuthContext'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
 import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
-  formatEnquiryNumber,
-  openWhatsAppSiteRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
-
-type BookingFor = 'self' | 'other'
 
 type GalleryPhoto = { src: string; label: string }
 
@@ -314,31 +308,11 @@ const EXPERIENCES = [
 ]
 
 export function StayPage() {
-  const { user } = useCustomerAuth()
-  const pad2 = (n: number) => `${n}`.padStart(2, '0')
-  const toISODate = (d: Date) => {
-    const y = d.getFullYear(); const m = pad2(d.getMonth() + 1); const day = pad2(d.getDate())
-    return `${y}-${m}-${day}`
-  }
-
-  const [checkIn, setCheckIn]   = useState(() => { const d = new Date(); d.setDate(d.getDate() + 7); return toISODate(d) })
-  const [checkOut, setCheckOut] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 10); return toISODate(d) })
-  const [cabin, setCabin]       = useState('')
-  const [guests, setGuests]     = useState('2 Guests')
-  const [bookingFor, setBookingFor] = useState<BookingFor>('self')
-  const [fullName, setFullName] = useState('')
-  const [email, setEmail]       = useState('')
-  const [phone, setPhone]       = useState('')
-  const [guestFullName, setGuestFullName] = useState('')
-  const [guestEmail, setGuestEmail] = useState('')
-  const [guestPhone, setGuestPhone] = useState('')
-  const [website, setWebsite]   = useState('')
+  const [cabin, setCabin] = useState('')
   const [businessNumber, setBusinessNumber] = useState(DEFAULT_WHATSAPP_NUMBER)
   const [secondaryNumber, setSecondaryNumber] = useState(DEFAULT_WHATSAPP_SECONDARY_NUMBER)
   const [stayPage, setStayPage] = useState<StayPageCopy>(FALLBACK_STAY_PAGE)
   const [stayGroups, setStayGroups] = useState<StayGroupCard[]>(FALLBACK_STAY_GROUPS)
-  const [formState, setFormState] = useState({ loading: false, success: false, error: '' })
-
   const [lightbox, setLightbox] = useState<{ images: GalleryPhoto[]; index: number; name: string } | null>(null)
 
   const allBookableStays = useMemo(
@@ -352,23 +326,12 @@ export function StayPage() {
     if (!stillValid) setCabin(allBookableStays[0].name)
   }, [allBookableStays, cabin])
 
-  const openEnquiryForStay = (stayName: string) => {
+  const openBookingForStay = (stayName: string) => {
     setCabin(stayName)
     window.requestAnimationFrame(() => {
       document.getElementById('book')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }
-
-  const selectedStay = useMemo(
-    () => allBookableStays.find((stay) => stay.name === cabin) ?? allBookableStays[0],
-    [allBookableStays, cabin],
-  )
-
-  const selectedStayPhotos = useMemo((): GalleryPhoto[] => {
-    if (!selectedStay) return []
-    if (selectedStay.gallery && selectedStay.gallery.length > 0) return selectedStay.gallery
-    return [{ src: selectedStay.image, label: selectedStay.name }]
-  }, [selectedStay])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -437,153 +400,6 @@ export function StayPage() {
       .catch(() => {})
     return () => controller.abort()
   }, [])
-
-  useEffect(() => {
-    if (!user) return
-    setFullName((current) => current || user.fullName || '')
-    setEmail((current) => current || user.email || '')
-    setPhone((current) => current || user.phone || '')
-  }, [user])
-
-  const applyProfileToContact = () => {
-    if (!user) return
-    setFullName(user.fullName || '')
-    setEmail(user.email || '')
-    setPhone(user.phone || '')
-  }
-
-  const handleBookingForChange = (next: BookingFor) => {
-    setBookingFor(next)
-    if (next === 'self') {
-      applyProfileToContact()
-      return
-    }
-    applyProfileToContact()
-    setGuestFullName('')
-    setGuestEmail('')
-    setGuestPhone('')
-  }
-
-  const handleStayEnquiry = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setFormState({ loading: true, success: false, error: '' })
-
-    const trimmedPhone = phone.trim()
-    if (!trimmedPhone) {
-      setFormState({
-        loading: false,
-        success: false,
-        error: 'Please enter your phone number so we can confirm availability on WhatsApp.',
-      })
-      return
-    }
-
-    if (bookingFor === 'other' && !guestFullName.trim()) {
-      setFormState({
-        loading: false,
-        success: false,
-        error: 'Please enter the guest’s full name.',
-      })
-      return
-    }
-
-    if (checkOut <= checkIn) {
-      setFormState({
-        loading: false,
-        success: false,
-        error: 'Check-out must be after check-in.',
-      })
-      return
-    }
-
-    const guestCount = parseInt(guests, 10) || 2
-    const bookingForLabel = bookingFor === 'self' ? 'Myself (I am the guest)' : 'Someone else'
-    const guestLines =
-      bookingFor === 'other'
-        ? [
-            `Guest name: ${guestFullName.trim()}`,
-            guestEmail.trim() ? `Guest email: ${guestEmail.trim()}` : null,
-            guestPhone.trim() ? `Guest phone: ${guestPhone.trim()}` : null,
-          ].filter(Boolean)
-        : []
-
-    const apiMessage = [
-      `Phone: ${trimmedPhone}`,
-      `Booking for: ${bookingForLabel}`,
-      ...guestLines,
-      `Accommodation: ${cabin}`,
-      `Check-in: ${checkIn}`,
-      `Check-out: ${checkOut}`,
-      `Guests: ${guests}`,
-    ].join('\n')
-
-    const whatsappDetails = [
-      `*Booking for:* ${bookingForLabel}`,
-      ...(bookingFor === 'other'
-        ? [
-            `*Guest name:* ${guestFullName.trim()}`,
-            guestEmail.trim() ? `*Guest email:* ${guestEmail.trim()}` : null,
-            guestPhone.trim() ? `*Guest phone:* ${guestPhone.trim()}` : null,
-          ].filter(Boolean)
-        : []),
-      `*Accommodation:* ${cabin}`,
-      `*Check-in:* ${checkIn}`,
-      `*Check-out:* ${checkOut}`,
-      `*Guests:* ${guestCount}`,
-    ].join('\n')
-
-    try {
-      const res = await fetch(apiUrl('/api/bookings'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          email,
-          bookingDate: checkIn,
-          source: 'stay',
-          guestCount,
-          message: apiMessage,
-          website,
-        }),
-      })
-      if (!res.ok) {
-        throw new Error((await res.json().catch(() => null))?.message ?? 'Could not submit enquiry')
-      }
-
-      openWhatsAppSiteRequest({
-        businessNumber,
-        secondaryNumber,
-        pageLabel: 'Stay',
-        headline: 'New farm stay availability enquiry from your website.',
-        name: fullName,
-        phone: trimmedPhone,
-        email,
-        details: whatsappDetails,
-      })
-
-      setFormState({ loading: false, success: true, error: '' })
-      setWebsite('')
-      setGuestFullName('')
-      setGuestEmail('')
-      setGuestPhone('')
-      if (user) {
-        applyProfileToContact()
-      } else {
-        setFullName('')
-        setEmail('')
-        setPhone('')
-      }
-    } catch (err) {
-      setFormState({
-        loading: false,
-        success: false,
-        error: err instanceof Error ? err.message : 'Could not submit enquiry',
-      })
-    }
-  }
-
-  const whatsappDisplay = formatEnquiryNumber(businessNumber)
-  const secondaryWhatsappDisplay = formatEnquiryNumber(secondaryNumber)
 
   useEffect(() => {
     if (!lightbox) return
@@ -822,11 +638,11 @@ export function StayPage() {
                           href="#book"
                           onClick={(e) => {
                             e.preventDefault()
-                            openEnquiryForStay(stay.name)
+                            openBookingForStay(stay.name)
                           }}
                           className="inline-flex items-center gap-2 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
                         >
-                          Enquire to Book Details <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                          Book direct <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                         </a>
                       </div>
                     </div>
@@ -977,442 +793,33 @@ export function StayPage() {
         </section>
 
         {/* ══════════════════════════════════════════
-            BOOK YOUR RETREAT — surface-low, clean form
+            BOOK YOUR RETREAT — direct online booking
         ══════════════════════════════════════════ */}
         <section id="book" className="bg-surface-low py-24 md:py-32">
           <div className="mx-auto max-w-[92vw] px-5">
-
             <motion.div
               className="mx-auto max-w-2xl"
               initial="hidden"
               whileInView="show"
-              viewport={{ once: true, amount: 0.3 }}
+              viewport={{ once: true, amount: 0.2 }}
               custom={0}
               variants={fadeUp}
             >
-              {/* Heading */}
-              <div className="mb-12 text-center">
+              <div className="mb-10 text-center">
                 <h2 className="font-heading text-4xl font-semibold leading-[1.07] tracking-[-0.025em] text-charcoal md:text-5xl">
                   Book Your Retreat
                 </h2>
-                <p className="mx-auto mt-4 max-w-sm font-body text-base leading-[1.75] text-stone">
-                  Complete the form below to check availability. We'll get back to you promptly to confirm your arrival.
+                <p className="mx-auto mt-4 max-w-md font-body text-base leading-[1.75] text-stone">
+                  Check live availability and complete your booking with secure payment on this website — no WhatsApp required.
                 </p>
               </div>
 
-              {formState.success ? (
-                <div className="rounded-sm bg-white py-14 text-center shadow-[0_8px_40px_rgba(26,18,8,0.06)]">
-                  <div
-                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-sm"
-                    style={{ background: GOLD_GRADIENT }}
-                  >
-                    <CalendarDays className="h-6 w-6 text-white" aria-hidden />
-                  </div>
-                  <p className="font-heading text-2xl font-semibold text-charcoal">Enquiry Received!</p>
-                  <p className="mx-auto mt-2 max-w-xs font-body text-sm text-stone">
-                    Your request is saved. WhatsApp is opening — tap Send and we&apos;ll confirm availability with you.
-                  </p>
-                  <p className="mx-auto mt-3 max-w-xs font-body text-xs text-stone">
-                    Didn&apos;t open? Message us at{' '}
-                    <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
-                    {secondaryWhatsappDisplay && secondaryNumber !== businessNumber ? (
-                      <>
-                        {' '}and{' '}
-                        <span className="font-semibold text-[#128C7E]">{secondaryWhatsappDisplay}</span>
-                      </>
-                    ) : null}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setFormState({ loading: false, success: false, error: '' })}
-                    className="mt-6 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
-                  >
-                    Make Another Enquiry
-                  </button>
-                </div>
-              ) : (
-                <form
-                  className="space-y-6 rounded-sm bg-white p-8 shadow-[0_8px_40px_rgba(26,18,8,0.06)] md:p-10"
-                  onSubmit={handleStayEnquiry}
-                >
-                  <input
-                    className="hidden"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={website}
-                    onChange={(e) => setWebsite(e.target.value)}
-                    aria-hidden="true"
-                  />
-                  {/* Row 1: Check-in + Check-out */}
-                  <div className="grid gap-6 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Check-in
-                      </span>
-                      <div className="relative mt-2">
-                        <input
-                          type="date"
-                          value={checkIn}
-                          onChange={(e) => setCheckIn(e.target.value)}
-                          required
-                          className="field w-full pr-8"
-                          aria-label="Check-in date"
-                        />
-                        <CalendarDays className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/55" aria-hidden />
-                      </div>
-                    </label>
-                    <label className="block">
-                      <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Check-out
-                      </span>
-                      <div className="relative mt-2">
-                        <input
-                          type="date"
-                          value={checkOut}
-                          onChange={(e) => setCheckOut(e.target.value)}
-                          required
-                          className="field w-full pr-8"
-                          aria-label="Check-out date"
-                        />
-                        <CalendarDays className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/55" aria-hidden />
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* Row 2: Accommodation */}
-                  <div className="block">
-                    <label className="block">
-                      <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Accommodation
-                      </span>
-                      <div className="relative mt-2">
-                        <select
-                          value={cabin}
-                          onChange={(e) => setCabin(e.target.value)}
-                          required
-                          className="field w-full appearance-none pr-8"
-                          aria-label="Select accommodation"
-                        >
-                          {cabin && !allBookableStays.some((stay) => stay.name === cabin) ? (
-                            <option value={cabin}>{cabin}</option>
-                          ) : null}
-                          {stayGroups.map((group) => (
-                            <optgroup key={String(group.id)} label={group.title}>
-                              {group.stays.map((stay) => (
-                                <option key={String(stay.id)} value={stay.name}>
-                                  {stay.name}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/55" aria-hidden />
-                      </div>
-                    </label>
-
-                    {selectedStay ? (
-                      <div className="mt-4 overflow-hidden rounded-sm border border-parchment/80 bg-surface-low/60">
-                        <div className="grid gap-0 sm:grid-cols-[140px_1fr]">
-                          <button
-                            type="button"
-                            className="relative block h-36 w-full overflow-hidden sm:h-full sm:min-h-[140px]"
-                            onClick={() =>
-                              setLightbox({
-                                images: selectedStayPhotos,
-                                index: 0,
-                                name: selectedStay.name,
-                              })
-                            }
-                            aria-label={`View photos of ${selectedStay.name}`}
-                          >
-                            <img
-                              src={selectedStay.image}
-                              alt={selectedStay.name}
-                              className="h-full w-full object-cover transition duration-500 hover:scale-[1.03]"
-                              loading="lazy"
-                            />
-                            <span className="pointer-events-none absolute bottom-2 left-2 rounded-sm bg-black/55 px-2 py-1 font-body text-[0.58rem] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
-                              {selectedStayPhotos.length > 1
-                                ? `${selectedStayPhotos.length} photos`
-                                : 'View photo'}
-                            </span>
-                          </button>
-                          <div className="flex flex-col justify-center p-4 sm:p-5">
-                            <p className="font-body text-[0.62rem] font-semibold uppercase tracking-[0.22em] text-gold-deep">
-                              {selectedStay.type}
-                            </p>
-                            <h3 className="mt-1 font-heading text-xl font-semibold text-charcoal">
-                              {selectedStay.name}
-                            </h3>
-                            <p className="mt-1 font-body text-sm italic text-stone">{selectedStay.tagline}</p>
-                            <p className="mt-2 line-clamp-2 font-body text-xs leading-relaxed text-stone">
-                              {selectedStay.description}
-                            </p>
-                            <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
-                              {selectedStay.amenities.slice(0, 3).map(({ icon, label }) => {
-                                const Icon = amenityIcon(icon)
-                                return (
-                                <li key={label} className="inline-flex items-center gap-1.5 font-body text-[0.7rem] text-bark">
-                                  <Icon className="h-3.5 w-3.5 text-gold" aria-hidden />
-                                  {label}
-                                </li>
-                                )
-                              })}
-                              <li className="inline-flex items-center gap-1.5 font-body text-[0.7rem] text-bark">
-                                <Users className="h-3.5 w-3.5 text-gold" aria-hidden />
-                                Up to {selectedStay.guests} guests
-                              </li>
-                            </ul>
-                            <div className="mt-3 flex flex-wrap gap-3">
-                              <button
-                                type="button"
-                                className="font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
-                                onClick={() =>
-                                  setLightbox({
-                                    images: selectedStayPhotos,
-                                    index: 0,
-                                    name: selectedStay.name,
-                                  })
-                                }
-                              >
-                                View photos
-                              </button>
-                              <a
-                                href={`#${selectedStay.id}`}
-                                className="inline-flex items-center gap-1 font-body text-xs font-semibold uppercase tracking-[0.16em] text-charcoal transition hover:text-gold-deep"
-                              >
-                                Full details <ArrowRight className="h-3 w-3" aria-hidden />
-                              </a>
-                              {selectedStay.bookingUrl ? (
-                                <a
-                                  href={selectedStay.bookingUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="font-body text-xs font-semibold uppercase tracking-[0.16em] text-stone transition hover:text-gold-deep"
-                                >
-                                  View on Airbnb
-                                </a>
-                              ) : null}
-                              <a
-                                href="#book"
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  if (selectedStay?.name) openEnquiryForStay(selectedStay.name)
-                                }}
-                                className="inline-flex items-center gap-1 font-body text-xs font-semibold uppercase tracking-[0.16em] text-stone transition hover:text-gold-deep"
-                              >
-                                Enquire to Book Details <ArrowRight className="h-3 w-3" aria-hidden />
-                              </a>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Row 3: Guests */}
-                  <label className="block">
-                    <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                      Guests
-                    </span>
-                    <div className="relative mt-2">
-                      <select
-                        value={guests}
-                        onChange={(e) => setGuests(e.target.value)}
-                        className="field w-full appearance-none pr-8"
-                        aria-label="Number of guests"
-                      >
-                        {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-                          <option key={n} value={`${n} ${n === 1 ? 'Guest' : 'Guests'}`}>
-                            {n} {n === 1 ? 'Guest' : 'Guests'}
-                          </option>
-                        ))}
-                      </select>
-                      <Users className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/55" aria-hidden />
-                    </div>
-                  </label>
-
-                  <fieldset className="block">
-                    <legend className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                      Who is this stay for?
-                    </legend>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <label
-                        className={`flex cursor-pointer items-start gap-3 rounded-sm border px-4 py-3 transition ${
-                          bookingFor === 'self'
-                            ? 'border-gold/55 bg-gold/[0.06]'
-                            : 'border-bark/12 hover:border-bark/25'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="bookingFor"
-                          value="self"
-                          checked={bookingFor === 'self'}
-                          onChange={() => handleBookingForChange('self')}
-                          className="mt-1 accent-[var(--color-gold,#b8963e)]"
-                        />
-                        <span>
-                          <span className="block font-body text-sm font-semibold text-bark">I’m the guest</span>
-                          <span className="mt-0.5 block font-body text-xs text-stone/70">
-                            We’ll use your details for the enquiry
-                          </span>
-                        </span>
-                      </label>
-                      <label
-                        className={`flex cursor-pointer items-start gap-3 rounded-sm border px-4 py-3 transition ${
-                          bookingFor === 'other'
-                            ? 'border-gold/55 bg-gold/[0.06]'
-                            : 'border-bark/12 hover:border-bark/25'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="bookingFor"
-                          value="other"
-                          checked={bookingFor === 'other'}
-                          onChange={() => handleBookingForChange('other')}
-                          className="mt-1 accent-[var(--color-gold,#b8963e)]"
-                        />
-                        <span>
-                          <span className="block font-body text-sm font-semibold text-bark">I’m booking for someone else</span>
-                          <span className="mt-0.5 block font-body text-xs text-stone/70">
-                            Add the guest’s details below
-                          </span>
-                        </span>
-                      </label>
-                    </div>
-                    {!user ? (
-                      <p className="mt-3 font-body text-xs text-stone/60">
-                        <Link to="/account" className="font-semibold text-gold-deep underline-offset-2 hover:underline">
-                          Sign in
-                        </Link>
-                        {' '}to fill your details from your profile.
-                      </p>
-                    ) : null}
-                  </fieldset>
-
-                  {bookingFor === 'other' ? (
-                    <div className="space-y-6 border-t border-bark/8 pt-6">
-                      <p className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Guest details
-                      </p>
-                      <div className="grid gap-6 sm:grid-cols-2">
-                        <label className="block sm:col-span-2">
-                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                            Guest full name
-                          </span>
-                          <input
-                            className="field mt-2 w-full"
-                            placeholder="Guest’s full name"
-                            value={guestFullName}
-                            onChange={(e) => setGuestFullName(e.target.value)}
-                            required
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                            Guest email
-                          </span>
-                          <input
-                            className="field mt-2 w-full"
-                            placeholder="guest@example.com"
-                            type="email"
-                            value={guestEmail}
-                            onChange={(e) => setGuestEmail(e.target.value)}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                            Guest phone
-                          </span>
-                          <input
-                            className="field mt-2 w-full"
-                            placeholder="+61 400 000 000"
-                            type="tel"
-                            value={guestPhone}
-                            onChange={(e) => setGuestPhone(e.target.value)}
-                            autoComplete="off"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className={bookingFor === 'other' ? 'space-y-6 border-t border-bark/8 pt-6' : 'space-y-6'}>
-                    {bookingFor === 'other' ? (
-                      <p className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Your contact details
-                      </p>
-                    ) : null}
-                    <div className="grid gap-6 sm:grid-cols-2">
-                      <label className="block">
-                        <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                          Full name
-                        </span>
-                        <input
-                          className="field mt-2 w-full"
-                          placeholder="Your name"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          required
-                          autoComplete="name"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                          Email
-                        </span>
-                        <input
-                          className="field mt-2 w-full"
-                          placeholder="you@example.com"
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          required
-                          autoComplete="email"
-                        />
-                      </label>
-                    </div>
-
-                    <label className="block">
-                      <span className="font-body text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                        Phone number
-                      </span>
-                      <input
-                        className="field mt-2 w-full"
-                        placeholder="+61 400 000 000"
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        required
-                        autoComplete="tel"
-                      />
-                    </label>
-                  </div>
-
-                  {/* Submit */}
-                  <div className="pt-2 text-center">
-                    <button
-                      type="submit"
-                      disabled={formState.loading}
-                      className="inline-flex h-12 w-full items-center justify-center rounded-sm font-body text-sm font-semibold uppercase tracking-[0.14em] text-white transition hover:brightness-105 disabled:opacity-60"
-                      style={{ background: GOLD_GRADIENT }}
-                    >
-                      {formState.loading ? 'Submitting…' : 'Check Availability & open WhatsApp'}
-                    </button>
-                    {formState.error ? (
-                      <p className="mt-3 font-body text-sm text-red-600">{formState.error}</p>
-                    ) : null}
-                    <p className="mt-4 font-body text-xs text-stone/55">
-                      776 Ventnor Road, Ventnor, Phillip Island VIC 3922 · Or message us at{' '}
-                      <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
-                    </p>
-                  </div>
-                </form>
-              )}
+              <StayBookingPanel
+                embedded
+                initialPropertyName={cabin}
+                whatsappNumber={businessNumber}
+                whatsappSecondary={secondaryNumber}
+              />
             </motion.div>
           </div>
         </section>

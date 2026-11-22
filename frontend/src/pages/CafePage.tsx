@@ -19,7 +19,6 @@ import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
   formatEnquiryNumber,
-  openWhatsAppSiteRequest,
   parseWhatsAppNumber,
 } from '@/utils/whatsapp'
 
@@ -138,6 +137,8 @@ export function CafePage() {
   const [businessNumber, setBusinessNumber] = useState(DEFAULT_WHATSAPP_NUMBER)
   const [secondaryNumber, setSecondaryNumber] = useState(DEFAULT_WHATSAPP_SECONDARY_NUMBER)
   const [formState, setFormState] = useState({ loading: false, success: false, error: '' })
+  const [lastHoldNumber, setLastHoldNumber] = useState('')
+  const [lastHoldSummary, setLastHoldSummary] = useState('')
   const [availability, setAvailability] = useState<CafeAvailability | null>(null)
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
 
@@ -300,7 +301,7 @@ export function CafePage() {
       setFormState({
         loading: false,
         success: false,
-        error: 'Please enter your phone number so we can confirm your table on WhatsApp.',
+        error: 'Please enter your phone number so we can confirm your table.',
       })
       return
     }
@@ -324,13 +325,6 @@ export function CafePage() {
     ]
       .filter(Boolean)
       .join('\n')
-
-    const whatsappDetails = [
-      `*Date:* ${prettyDate} (${selectedDate})`,
-      `*Guests:* ${guestCount}`,
-      `*Time:* ${timeSlot}`,
-      notesText ? `\n*Notes:*\n${notesText}` : '',
-    ].join('\n')
 
     try {
       const holdRes = await fetch(apiUrl('/api/table-holds'), {
@@ -367,17 +361,9 @@ export function CafePage() {
         }),
       }).catch(() => null)
 
-      openWhatsAppSiteRequest({
-        businessNumber,
-        secondaryNumber,
-        pageLabel: 'Café',
-        headline: 'New café table request (pending confirmation) from your website.',
-        name,
-        phone: trimmedPhone,
-        email,
-        details: whatsappDetails,
-      })
-
+      const holdNumber = String(holdPayload?.holdNumber ?? '').trim()
+      setLastHoldNumber(holdNumber)
+      setLastHoldSummary(`${prettyDate} · ${timeSlot} · ${guestCount} guests`)
       setFormState({ loading: false, success: true, error: '' })
       setName('')
       setEmail('')
@@ -963,22 +949,48 @@ export function CafePage() {
                 <div className="rounded-sm bg-white p-10 text-center shadow-[0_8px_40px_rgba(26,18,8,0.06)]">
                   <p className="font-heading text-2xl font-semibold text-charcoal">Request received</p>
                   <p className="mx-auto mt-2 max-w-sm font-body text-sm text-stone">
-                    Your table request is <span className="font-semibold text-amber-800">pending confirmation</span>.
-                    WhatsApp is opening — tap Send and we&apos;ll confirm availability with you.
+                    Your table request is saved on the website and is{' '}
+                    <span className="font-semibold text-amber-800">pending confirmation</span> from our team.
                   </p>
-                  <p className="mx-auto mt-3 max-w-xs font-body text-xs text-stone">
-                    Didn&apos;t open? Message us at{' '}
-                    <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
+                  {lastHoldNumber ? (
+                    <p className="mx-auto mt-3 max-w-sm font-body text-sm text-charcoal">
+                      Reference <span className="font-semibold">{lastHoldNumber}</span>
+                      {lastHoldSummary ? ` · ${lastHoldSummary}` : ''}
+                    </p>
+                  ) : null}
+                  <p className="mx-auto mt-3 max-w-sm font-body text-xs text-stone">
+                    We&apos;ll confirm by phone or email. Optional: message us on WhatsApp at{' '}
+                    <a
+                      className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
+                      href={`https://wa.me/${businessNumber}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {whatsappDisplay}
+                    </a>
                     {secondaryWhatsappDisplay && secondaryNumber !== businessNumber ? (
                       <>
-                        {' '}and{' '}
-                        <span className="font-semibold text-[#128C7E]">{secondaryWhatsappDisplay}</span>
+                        {' '}
+                        or{' '}
+                        <a
+                          className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
+                          href={`https://wa.me/${secondaryNumber}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {secondaryWhatsappDisplay}
+                        </a>
                       </>
                     ) : null}
+                    .
                   </p>
                   <button
                     type="button"
-                    onClick={() => setFormState({ loading: false, success: false, error: '' })}
+                    onClick={() => {
+                      setFormState({ loading: false, success: false, error: '' })
+                      setLastHoldNumber('')
+                      setLastHoldSummary('')
+                    }}
                     className="mt-5 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
                   >
                     Request Another
@@ -1159,15 +1171,14 @@ export function CafePage() {
                       {formState.loading
                         ? 'Submitting…'
                         : availability?.available
-                          ? 'Request a Table & open WhatsApp'
+                          ? 'Request a Table'
                           : 'Not available'}
                     </button>
                     {formState.error && (
                       <p className="mt-3 font-body text-sm text-red-600">{formState.error}</p>
                     )}
                     <p className="mt-4 font-body text-xs text-stone/50">
-                      Requests are pending until confirmed by our team · Thu–Sun · Or message us at{' '}
-                      <span className="font-semibold text-[#128C7E]">{whatsappDisplay}</span>
+                      Completes on this website · pending until our team confirms · Thu–Sun
                     </p>
                   </div>
                 </form>
