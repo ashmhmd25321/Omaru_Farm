@@ -66,6 +66,21 @@ services:
       SHIPPING_FREE_OVER: ${SHIPPING_FREE_OVER:-}
       FARM_TIMEZONE: ${FARM_TIMEZONE:-Australia/Melbourne}
       PENDING_PAYMENT_TTL_MS: ${PENDING_PAYMENT_TTL_MS:-1800000}
+      # Customer email verification + transactional / farm alert mail
+      CUSTOMER_VERIFICATION_ENABLED: ${CUSTOMER_VERIFICATION_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-}
+      # Optional SMS verification (email-only verification works without these)
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
     volumes:
       - uploads_data:/app/uploads
     # API is reached via frontend nginx proxy only — do not publish 4000 publicly.
