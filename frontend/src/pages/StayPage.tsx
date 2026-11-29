@@ -134,6 +134,7 @@ type StayAmenity = { icon: string; label: string }
 
 type StayListingCard = {
   id: string | number
+  slug?: string
   name: string
   type: string
   badge: string | null
@@ -191,9 +192,10 @@ type StayGroup = 'on-farm' | 'holiday-home'
 
 const ON_FARM_STAYS = [
   {
-    id: 'glass-pavilion',
+    id: 'daisy',
+    slug: 'daisy',
     group: 'on-farm' as StayGroup,
-    name: 'The Glass Pavilion',
+    name: 'Daisy',
     type: 'On-Farm · Self-Contained Cabin',
     badge: 'Most Popular',
     tagline: 'Wake to the sound of the farm.',
@@ -211,14 +213,15 @@ const ON_FARM_STAYS = [
     imagePosition: 'left' as const,
   },
   {
-    id: 'stone-cottage',
+    id: 'daphne',
+    slug: 'daphne',
     group: 'on-farm' as StayGroup,
-    name: 'Heritage Stone Cottage',
+    name: 'Daphne',
     type: 'On-Farm · Self-Contained Cabin',
     badge: null,
     tagline: 'Surrounded by olive trees and open skies.',
     description:
-      'A self-contained heritage cabin on Omaru Farm, nestled among ancient olive groves. Stone walls carry warmth from the land while veranda views stretch across the Phillip Island farmscape.',
+      'A self-contained cabin on Omaru Farm, nestled among ancient olive groves. Warm interiors and veranda views stretch across the Phillip Island farmscape.',
     amenities: [
       { icon: 'BedDouble', label: 'Queen & twin rooms' },
       { icon: 'Leaf', label: 'Olive grove outlook' },
@@ -235,6 +238,7 @@ const ON_FARM_STAYS = [
 const HOLIDAY_HOME_STAYS = [
   {
     id: 'rose-by-omaru-farm',
+    slug: 'rose-by-omaru-farm',
     group: 'holiday-home' as StayGroup,
     name: 'Rose by Omaru Farm',
     type: 'Holiday Home · Phillip Island',
@@ -256,6 +260,7 @@ const HOLIDAY_HOME_STAYS = [
   },
   {
     id: 'jasmine-by-omaru-farm',
+    slug: 'jasmine-by-omaru-farm',
     group: 'holiday-home' as StayGroup,
     name: 'Jasmine by Omaru Farm',
     type: 'Holiday Home · Phillip Island',
@@ -293,7 +298,7 @@ const FALLBACK_STAY_GROUPS: StayGroupCard[] = [
   {
     id: 'on-farm',
     title: 'On the Farm',
-    lead: 'Only our self-contained cabins sit on Omaru Farm — wake to paddocks, farm sounds, and views across the land.',
+    lead: 'Daisy and Daphne — our self-contained cabins on Omaru Farm. Wake to paddocks, farm sounds, and views across the land.',
     stays: ON_FARM_STAYS,
   },
   {
@@ -311,6 +316,7 @@ const EXPERIENCES = [
 
 export function StayPage() {
   const [cabin, setCabin] = useState('')
+  const [cabinSlug, setCabinSlug] = useState('')
   const [businessNumber, setBusinessNumber] = useState(DEFAULT_WHATSAPP_NUMBER)
   const [secondaryNumber, setSecondaryNumber] = useState(DEFAULT_WHATSAPP_SECONDARY_NUMBER)
   const [stayPage, setStayPage] = useState<StayPageCopy>(FALLBACK_STAY_PAGE)
@@ -327,10 +333,12 @@ export function StayPage() {
     // Default once only — do not reset when the booking dropdown picks an API property
     // that is not listed in the CMS cards (e.g. Daisy / Daphne).
     setCabin(allBookableStays[0].name)
+    setCabinSlug(String(allBookableStays[0].slug ?? allBookableStays[0].id ?? ''))
   }, [allBookableStays, cabin])
 
-  const openBookingForStay = (stayName: string) => {
-    setCabin(stayName)
+  const openBookingForStay = (stay: StayListingCard) => {
+    setCabin(stay.name)
+    setCabinSlug(String(stay.slug ?? stay.id ?? ''))
     window.requestAnimationFrame(() => {
       document.getElementById('book')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -382,6 +390,7 @@ export function StayPage() {
             stays: (group.listings ?? []).map((listing, idx) =>
               resolveStayCard({
                 id: listing.slug ?? listing.id ?? listing.name ?? `${groupIdx}-${idx}`,
+                slug: listing.slug ? String(listing.slug) : undefined,
                 name: String(listing.name ?? ''),
                 type: String(listing.type ?? ''),
                 badge: listing.badge ?? null,
@@ -642,7 +651,7 @@ export function StayPage() {
                           href="#book"
                           onClick={(e) => {
                             e.preventDefault()
-                            openBookingForStay(stay.name)
+                            openBookingForStay(stay)
                           }}
                           className="inline-flex items-center gap-2 font-body text-xs font-semibold uppercase tracking-[0.16em] text-gold-deep transition hover:text-gold"
                         >
@@ -820,7 +829,14 @@ export function StayPage() {
               <StayBookingPanel
                 embedded
                 initialPropertyName={cabin}
-                onPropertyChange={(name) => setCabin(name)}
+                initialPropertySlug={cabinSlug}
+                onPropertyChange={(name, id) => {
+                  setCabin(name)
+                  // Keep slug in sync when guest changes the dropdown
+                  const match = allBookableStays.find((s) => s.name === name)
+                  setCabinSlug(String(match?.slug ?? match?.id ?? name.toLowerCase().split(/\s+/)[0] ?? ''))
+                  void id
+                }}
                 whatsappNumber={businessNumber}
                 whatsappSecondary={secondaryNumber}
               />

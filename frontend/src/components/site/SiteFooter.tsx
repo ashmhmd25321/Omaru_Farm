@@ -1,7 +1,12 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { AtSign, Clock3, Mail, MapPin, MessageCircle } from 'lucide-react'
+import { AtSign, Clock3, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { mainNavItems } from '@/constants/siteNav'
+import { cafeHoursLines, useContactHours } from '@/hooks/useContactHours'
+import {
+  ENQUIRY_PHONE_DISPLAY,
+  ENQUIRY_PHONE_TEL,
+} from '@/components/site/EnquiryPhone'
 import { staticUrl } from '@/utils/staticUrl'
 import {
   buildWhatsAppUrl,
@@ -12,6 +17,8 @@ import {
 
 export function SiteFooter() {
   const currentYear = useMemo(() => new Date().getFullYear(), [])
+  const contact = useContactHours()
+  const cafeLines = cafeHoursLines(contact.hoursCafe)
 
   return (
     <footer className="border-t border-parchment bg-white">
@@ -62,19 +69,18 @@ export function SiteFooter() {
               <p className="flex gap-2.5 text-sm leading-relaxed text-stone">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
                 <span>
-                  776 Ventnor Road<br />
-                  Ventnor, Phillip Island<br />
-                  VIC 3922
+                  {contact.addressLine1}
+                  <br />
+                  {contact.addressLine2}
                 </span>
               </p>
               <div className="flex gap-2.5 text-sm text-stone">
                 <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
                 <div className="space-y-1">
                   <p className="font-medium text-bark">Café</p>
-                  <p>Thu – Fri: 10am–2pm, 5–8pm</p>
-                  <p>Sat – Sun: 10am–8pm</p>
+                  {cafeLines.length ? cafeLines.map((line) => <p key={line}>{line}</p>) : <p>{contact.hoursCafe}</p>}
                   <p className="mt-2 font-medium text-bark">Farm Store</p>
-                  <p>Mon – Sun: 9am–5pm</p>
+                  <p>{contact.hoursStore}</p>
                 </div>
               </div>
             </address>
@@ -102,7 +108,17 @@ export function SiteFooter() {
               </a>
             </div>
             <div className="mt-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-bark">WhatsApp</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-bark">Enquiries</p>
+              <a
+                href={ENQUIRY_PHONE_TEL}
+                className="mt-3 inline-flex items-center gap-2.5 text-sm text-stone transition hover:text-gold"
+              >
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-parchment text-gold">
+                  <Phone className="h-3.5 w-3.5" aria-hidden />
+                </span>
+                {ENQUIRY_PHONE_DISPLAY}
+              </a>
+              <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.28em] text-bark">WhatsApp</p>
               <ul className="mt-3 space-y-2.5">
                 {[DEFAULT_WHATSAPP_NUMBER, DEFAULT_WHATSAPP_SECONDARY_NUMBER].map((number) => (
                   <li key={number}>

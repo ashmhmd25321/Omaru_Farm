@@ -1,5 +1,6 @@
 import { Seo } from '@/components/site/Seo'
 import { Link } from 'react-router-dom'
+import { ENQUIRY_PHONE_DISPLAY, ENQUIRY_PHONE_TEL } from '@/components/site/EnquiryPhone'
 
 /**
  * Starter terms for the website. Replace with advice from a qualified lawyer
@@ -86,7 +87,11 @@ export function TermsPage() {
               Questions about these terms?{' '}
               <Link to="/contact" className="text-gold underline-offset-4 hover:underline">
                 Contact us
-              </Link>
+              </Link>{' '}
+              or call{' '}
+              <a href={ENQUIRY_PHONE_TEL} className="text-gold underline-offset-4 hover:underline">
+                {ENQUIRY_PHONE_DISPLAY}
+              </a>
               .
             </p>
           </section>

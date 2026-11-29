@@ -2,6 +2,7 @@ import {
   chargeableGrams,
   computeShippingQuote,
   DEFAULT_SHIPPING_MATRIX,
+  freeShippingThresholdForPostcode,
   matchShippingRule,
 } from '../src/commerce/shipping.js'
 import { pickRecommendedService, packageDimensionsCm } from '../src/commerce/auspost.js'
@@ -71,6 +72,10 @@ const freeShip = computeShippingQuote({
   method: 'delivery',
 })
 assert(freeShip.fee === 0 && freeShip.breakdown.freeShippingApplied, 'free over metro')
+
+assert(freeShippingThresholdForPostcode(rules, '3000') === 150, 'metro free-over from admin rule')
+assert(freeShippingThresholdForPostcode(rules, '3922') === 120, 'island free-over from admin rule')
+assert(freeShippingThresholdForPostcode(rules, '2010') === 200, 'nsw free-over from admin rule')
 
 const pickup = computeShippingQuote({
   rules,

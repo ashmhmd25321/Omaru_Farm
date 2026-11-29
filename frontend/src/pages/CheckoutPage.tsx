@@ -338,7 +338,11 @@ export function CheckoutPage() {
           <h1 className="font-heading text-4xl text-charcoal">Checkout</h1>
           {!checkoutEnabled ? (
             <p className="mt-6 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Online checkout is temporarily unavailable. Please try again later or contact Omaru Farm.
+              Online checkout is temporarily unavailable. Please try again later or call{' '}
+              <a href="tel:+61476302477" className="font-semibold underline-offset-2 hover:underline">
+                0476 302 477
+              </a>
+              .
             </p>
           ) : null}
           {!clientSecret && checkoutEnabled ? (
@@ -498,11 +502,23 @@ export function CheckoutPage() {
               </p>
               <p className="flex justify-between">
                 <span>Shipping ({quote.shipping.ruleName})</span>
-                <span>${quote.shipping.fee.toFixed(2)}</span>
+                <span>
+                  {quote.shipping.breakdown?.freeShippingApplied || quote.shipping.fee === 0
+                    ? 'Free'
+                    : `$${quote.shipping.fee.toFixed(2)}`}
+                </span>
               </p>
               {quote.shipping.method === 'delivery' && quote.shipping.breakdown?.freeShippingApplied ? (
+                <p className="text-xs text-emerald-800">
+                  Free shipping applied (orders over ${Number(quote.shipping.breakdown.freeOver ?? 0).toFixed(0)})
+                </p>
+              ) : null}
+              {quote.shipping.method === 'delivery' &&
+              !quote.shipping.breakdown?.freeShippingApplied &&
+              quote.shipping.breakdown?.freeOver != null &&
+              Number(quote.shipping.breakdown.freeOver) > 0 ? (
                 <p className="text-xs text-stone">
-                  Free over ${Number(quote.shipping.breakdown.freeOver ?? 0).toFixed(0)}
+                  Free shipping on orders over ${Number(quote.shipping.breakdown.freeOver).toFixed(0)}
                 </p>
               ) : null}
               <p className="flex justify-between font-semibold text-charcoal">

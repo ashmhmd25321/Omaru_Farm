@@ -5,7 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight, Clock3, Leaf, MapPin, PackageSearch, Search, Wheat, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { productCatalog } from '@/data/productCatalog'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
+import { PromotionsStrip } from '@/components/site/PromotionsStrip'
 import { useCart } from '@/context/CartContext'
+import { useContactHours } from '@/hooks/useContactHours'
+import { usePageContent } from '@/hooks/usePageContent'
 import { productImageUrl } from '@/utils/productImage'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
@@ -131,6 +135,8 @@ function paginationItems(total: number, current: number, siblingCount: number): 
 }
 
 export function StorePage() {
+  const contactHours = useContactHours()
+  const pageContent = usePageContent('store')
   const [searchParams, setSearchParams] = useSearchParams()
   const productPreviewId = searchParams.get('product')
   const { addItem } = useCart()
@@ -304,7 +310,7 @@ export function StorePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.1 }}
             >
-              Omaru Farm Store
+              {pageContent.heroKicker.trim() || 'Omaru Farm Store'}
             </motion.p>
             <motion.h1
               className="hero-headline mx-auto max-w-3xl font-heading text-[2.5rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-5xl md:text-[3.5rem]"
@@ -312,8 +318,14 @@ export function StorePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
-              Organic &amp; Homemade,<br />
-              <span className="italic text-gold">Grown with Intent</span>
+              {pageContent.heroTitle.trim() ? (
+                pageContent.heroTitle
+              ) : (
+                <>
+                  Organic &amp; Homemade,<br />
+                  <span className="italic text-gold">Grown with Intent</span>
+                </>
+              )}
             </motion.h1>
             <motion.p
               className="mx-auto mt-5 max-w-lg font-body text-base leading-[1.75] text-white/82"
@@ -321,7 +333,8 @@ export function StorePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.35 }}
             >
-              We have year-round production of pickles, herbs &amp; spices, chutneys and more — every jar and blend made by hand on the farm.
+              {pageContent.heroLead.trim() ||
+                'We have year-round production of pickles, herbs & spices, chutneys and more — every jar and blend made by hand on the farm.'}
             </motion.p>
             <motion.div
               className="mx-auto mt-5 flex flex-wrap items-center justify-center gap-2"
@@ -354,6 +367,8 @@ export function StorePage() {
             </motion.div>
           </div>
         </section>
+
+        <PromotionsStrip placement="store" />
 
         {/* ══════════════════════════════════════════
             INFO STRIP
@@ -388,7 +403,7 @@ export function StorePage() {
                 <p className="font-body text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-charcoal">
                   Trading Hours
                 </p>
-                <p className="mt-1 font-body text-xs text-stone">Mon–Sun 9:00 AM – 5:00 PM</p>
+                <p className="mt-1 font-body text-xs text-stone">{contactHours.hoursStore}</p>
               </motion.div>
             </motion.div>
             <motion.div className="flex items-start gap-3">
@@ -400,6 +415,9 @@ export function StorePage() {
                 <p className="mt-1 font-body text-xs text-stone">
                   776 Ventnor Road, Ventnor, Phillip Island VIC 3922
                 </p>
+                <div className="mt-2">
+                  <EnquiryPhoneLink className="text-xs" />
+                </div>
               </motion.div>
             </motion.div>
           </motion.div>

@@ -429,6 +429,8 @@ type TableHold = {
   phone: string
   partyDate: string
   slot: string
+  arrivalTime?: string | null
+  arrivalLabel?: string | null
   covers: number
   notes: string
   status: string
@@ -484,7 +486,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
     lunchCovers: 40,
     dinnerCovers: 30,
     maxPartySize: 10,
-    openDays: [4, 5, 6, 0],
+    openDays: [5, 6, 0],
   })
   const [editingHoldId, setEditingHoldId] = useState<number | null>(null)
   const [holdDraft, setHoldDraft] = useState({
@@ -492,6 +494,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
     email: '',
     phone: '',
     partyDate: '',
+    arrivalTime: '',
     slot: 'lunch',
     covers: '2',
     notes: '',
@@ -581,6 +584,8 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
         hold.email,
         hold.phone,
         hold.slot,
+        hold.arrivalTime,
+        hold.arrivalLabel,
         hold.covers,
         hold.notes,
         hold.status,
@@ -813,10 +818,9 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
       {section === 'shipping' ? (
         <>
           <p className="text-sm text-stone">
-            Live Australia Post rates are used at checkout when <code className="text-charcoal">AUSPOST_PAC_API_KEY</code> is set
-            (origin 3922, preferred Parcel Post). These matrix rules are used only when AusPost is disabled or fallback is explicitly
-            enabled. AusPost failures are blocked by default so customers are never charged placeholder rates. Configure
-            <code className="text-charcoal"> SHIPPING_FREE_OVER</code> separately if free AusPost delivery is approved.
+            Checkout uses live Australia Post Parcel Post rates (origin 3922). Edit <strong>Free over</strong> on each
+            zone below to control free shipping — when the cart subtotal reaches that amount, shipping is $0 at
+            checkout. Base / per-kg fields apply only if AusPost is unavailable and matrix fallback is enabled.
           </p>
           <Card>
             <CardHeader>
@@ -827,7 +831,8 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
               <input className="field" placeholder="Postcode prefixes (comma or *)" value={newRule.postcodePrefixes} onChange={(e) => setNewRule({ ...newRule, postcodePrefixes: e.target.value })} />
               <input className="field" placeholder="Base fee" value={newRule.baseFee} onChange={(e) => setNewRule({ ...newRule, baseFee: e.target.value })} />
               <input className="field" placeholder="Per kg fee" value={newRule.perKgFee} onChange={(e) => setNewRule({ ...newRule, perKgFee: e.target.value })} />
-              <input className="field" placeholder="Free over" value={newRule.freeOver} onChange={(e) => setNewRule({ ...newRule, freeOver: e.target.value })} />
+              <input className="field" placeholder="Free shipping over ($)" value={newRule.freeOver} onChange={(e) => setNewRule({ ...newRule, freeOver: e.target.value })} />
+              <input className="field" placeholder="Sort order" value={newRule.sortOrder} onChange={(e) => setNewRule({ ...newRule, sortOrder: e.target.value })} />
               <Button
                 type="button"
                 onClick={async () => {
@@ -843,6 +848,14 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                     }),
                   })
                   setMessage('Rule added')
+                  setNewRule({
+                    name: '',
+                    postcodePrefixes: '*',
+                    baseFee: '15',
+                    perKgFee: '3',
+                    freeOver: '200',
+                    sortOrder: '100',
+                  })
                   await load()
                 }}
               >
@@ -854,16 +867,162 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
             <CardHeader>
               <CardTitle>Shipping rules</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="space-y-3">
+              {rules.length === 0 ? <p className="text-sm text-stone">No shipping rules yet.</p> : null}
               {rules.map((r) => (
-                <div key={r.id} className="rounded-lg border border-parchment px-3 py-2 text-sm">
-                  <p className="font-semibold">
-                    {r.name} {r.isActive ? '' : '(inactive)'}
-                  </p>
-                  <p className="text-stone">
-                    prefixes: {r.postcodePrefixes} · base ${Number(r.baseFee).toFixed(2)} · /kg ${Number(r.perKgFee).toFixed(2)}
-                    {r.freeOver != null ? ` · free over $${Number(r.freeOver).toFixed(2)}` : ''}
-                  </p>
+                <div key={r.id} className="space-y-2 rounded-lg border border-parchment px-3 py-3 text-sm">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="block text-xs text-stone">
+                      Name
+                      <input
+                        className="field mt-1"
+                        defaultValue={r.name}
+                        onBlur={async (e) => {
+                          const name = e.target.value.trim()
+                          if (!name || name === r.name) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, name }),
+                          })
+                          setMessage(`Updated ${name}`)
+                          await load()
+                        }}
+                      />
+                    </label>
+                    <label className="block text-xs text-stone">
+                      Postcode prefixes
+                      <input
+                        className="field mt-1"
+                        defaultValue={r.postcodePrefixes}
+                        onBlur={async (e) => {
+                          const postcodePrefixes = e.target.value.trim() || '*'
+                          if (postcodePrefixes === r.postcodePrefixes) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, postcodePrefixes }),
+                          })
+                          setMessage('Prefixes updated')
+                          await load()
+                        }}
+                      />
+                    </label>
+                    <label className="block text-xs text-stone">
+                      Base fee ($)
+                      <input
+                        className="field mt-1"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        defaultValue={r.baseFee}
+                        onBlur={async (e) => {
+                          const baseFee = Number(e.target.value)
+                          if (!Number.isFinite(baseFee) || baseFee === Number(r.baseFee)) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, baseFee }),
+                          })
+                          setMessage('Base fee updated')
+                          await load()
+                        }}
+                      />
+                    </label>
+                    <label className="block text-xs text-stone">
+                      Per kg fee ($)
+                      <input
+                        className="field mt-1"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        defaultValue={r.perKgFee}
+                        onBlur={async (e) => {
+                          const perKgFee = Number(e.target.value)
+                          if (!Number.isFinite(perKgFee) || perKgFee === Number(r.perKgFee)) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, perKgFee }),
+                          })
+                          setMessage('Per kg fee updated')
+                          await load()
+                        }}
+                      />
+                    </label>
+                    <label className="block text-xs text-stone">
+                      Free shipping over ($)
+                      <input
+                        className="field mt-1"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        placeholder="Leave blank for no free shipping"
+                        defaultValue={r.freeOver ?? ''}
+                        onBlur={async (e) => {
+                          const raw = e.target.value.trim()
+                          const freeOver = raw === '' ? null : Number(raw)
+                          if (raw !== '' && !Number.isFinite(freeOver as number)) return
+                          const prev = r.freeOver == null ? null : Number(r.freeOver)
+                          if (freeOver === prev) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, freeOver }),
+                          })
+                          setMessage(
+                            freeOver == null
+                              ? `Cleared free shipping for ${r.name}`
+                              : `Free shipping over $${Number(freeOver).toFixed(0)} for ${r.name}`,
+                          )
+                          await load()
+                        }}
+                      />
+                    </label>
+                    <label className="block text-xs text-stone">
+                      Sort order
+                      <input
+                        className="field mt-1"
+                        type="number"
+                        defaultValue={r.sortOrder}
+                        onBlur={async (e) => {
+                          const sortOrder = Number(e.target.value)
+                          if (!Number.isFinite(sortOrder) || sortOrder === Number(r.sortOrder)) return
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, sortOrder }),
+                          })
+                          setMessage('Sort order updated')
+                          await load()
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-stone">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(r.isActive)}
+                        onChange={async (e) => {
+                          await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, {
+                            method: 'PUT',
+                            body: JSON.stringify({ ...r, isActive: e.target.checked }),
+                          })
+                          setMessage(e.target.checked ? `Activated ${r.name}` : `Deactivated ${r.name}`)
+                          await load()
+                        }}
+                      />
+                      Active
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 border-red-300 px-3 text-xs text-red-700 hover:bg-red-50"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete shipping rule “${r.name}”?`)) return
+                        await adminFetch(`/api/admin/shipping-rules/${r.id}`, token, { method: 'DELETE' })
+                        setMessage(`Deleted ${r.name}`)
+                        await load()
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               ))}
             </CardContent>
@@ -952,12 +1111,30 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-xs text-stone">
-                Import links pull Airbnb/Booking.com dates into this website. The website calendar export is stored
-                automatically — paste it once into each platform as <strong>Import calendar</strong>.
+                Import links pull Airbnb/Booking.com dates into this website about every <strong>5 minutes</strong>{' '}
+                (or immediately via <strong>Sync iCal now</strong>). The website calendar export is stored
+                automatically — paste it once into each platform as <strong>Import calendar</strong>. Platforms
+                re-read our export on their own schedule (often 2–3 hours), which we cannot speed up.
               </p>
               {properties.map((p) => (
                 <div key={p.id} className="space-y-3 rounded-lg border border-parchment p-3">
-                  <p className="font-heading text-lg">{p.name}</p>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">Cabin / property name</span>
+                    <input
+                      className="field font-heading text-lg"
+                      defaultValue={p.name}
+                      onBlur={async (e) => {
+                        const name = e.target.value.trim()
+                        if (!name || name === p.name) return
+                        await adminFetch(`/api/admin/properties/${p.id}`, token, {
+                          method: 'PUT',
+                          body: JSON.stringify({ ...p, name }),
+                        })
+                        setProperties((rows) => rows.map((row) => (row.id === p.id ? { ...row, name } : row)))
+                        setMessage(`Renamed to ${name}`)
+                      }}
+                    />
+                  </label>
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold uppercase tracking-[0.14em] text-stone">Nightly rate (AUD)</span>
                     <input
@@ -1293,7 +1470,11 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                           </span>
                         </p>
                         <p className="text-stone">
-                          Dining {party} · {h.slot} · {h.covers} covers
+                          Dining {party} ·{' '}
+                          {h.arrivalLabel || h.arrivalTime
+                            ? `${h.arrivalLabel || h.arrivalTime} (${h.slot})`
+                            : h.slot}{' '}
+                          · {h.covers} covers
                           {statusValue === 'pending' ? ` · confirm by ${expiresDay}` : ''}
                         </p>
                         <p className="text-charcoal">
@@ -1331,6 +1512,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                                 email: h.email ?? '',
                                 phone: String(h.phone ?? ''),
                                 partyDate: String(h.partyDate).slice(0, 10),
+                                arrivalTime: String(h.arrivalTime ?? '').slice(0, 5),
                                 slot: h.slot === 'dinner' ? 'dinner' : 'lunch',
                                 covers: String(h.covers ?? 2),
                                 notes: String(h.notes ?? ''),
@@ -1419,6 +1601,16 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                           />
                         </label>
                         <label className="block text-xs text-stone">
+                          Arrival time
+                          <input
+                            className="field mt-1"
+                            type="time"
+                            step={900}
+                            value={holdDraft.arrivalTime}
+                            onChange={(e) => setHoldDraft((d) => ({ ...d, arrivalTime: e.target.value }))}
+                          />
+                        </label>
+                        <label className="block text-xs text-stone">
                           Service
                           <select
                             className="field mt-1"
@@ -1475,6 +1667,7 @@ export function AdminCommercePanels({ section, token }: { section: 'orders' | 's
                                     email: holdDraft.email,
                                     phone: holdDraft.phone,
                                     partyDate: holdDraft.partyDate,
+                                    arrivalTime: holdDraft.arrivalTime,
                                     slot: holdDraft.slot,
                                     covers: Number(holdDraft.covers) || 1,
                                     notes: holdDraft.notes,

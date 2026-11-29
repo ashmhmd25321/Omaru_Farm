@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { Seo } from '@/components/site/Seo'
 import { AdminCommercePanels } from '@/components/admin/AdminCommercePanels'
 import { AdminListPagination, ADMIN_LIST_PAGE_SIZE, paginateList } from '@/components/admin/AdminListPagination'
+import { AdminMarketingPanel } from '@/components/admin/AdminMarketingPanel'
 import { AdminStayContentPanel } from '@/components/admin/AdminStayContentPanel'
 import {
   BarChart3,
@@ -18,6 +19,7 @@ import {
   Info,
   Loader2,
   LogOut,
+  Megaphone,
   Menu,
   NotebookPen,
   Package,
@@ -144,7 +146,7 @@ type Booking = {
   updatedAt?: string
 }
 
-type TabKey = 'products' | 'orders' | 'shipping' | 'stays' | 'stay-page' | 'tables' | 'sales' | 'testimonials' | 'about' | 'menu' | 'bookings' | 'contact' | 'media' | 'settings'
+type TabKey = 'products' | 'orders' | 'shipping' | 'stays' | 'stay-page' | 'tables' | 'sales' | 'testimonials' | 'about' | 'menu' | 'bookings' | 'contact' | 'marketing' | 'media' | 'settings'
 
 const MENU_SECTIONS = ['Lunch', 'Dinner', 'Beverages'] as const
 
@@ -172,11 +174,12 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Site Content',
     items: [
+      { id: 'marketing', label: 'Promotions', icon: Megaphone },
       { id: 'testimonials', label: 'Testimonials', icon: Star },
       { id: 'about', label: 'About Content', icon: Info },
       { id: 'stay-page', label: 'Stay page', icon: NotebookPen },
       { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
-      { id: 'contact', label: 'Contact Details', icon: Phone },
+      { id: 'contact', label: 'Hours & Contact', icon: Phone },
       { id: 'media', label: 'Media Library', icon: Image },
       { id: 'settings', label: 'Site Settings', icon: Settings },
     ],
@@ -2337,6 +2340,12 @@ export function AdminDashboardPage() {
             </section>
           )}
 
+          {tab === 'marketing' && (
+            <section className="mt-5">
+              <AdminMarketingPanel token={token} />
+            </section>
+          )}
+
           {tab === 'testimonials' && (
             <section className="mt-5 space-y-4">
               <Card>
@@ -2870,8 +2879,13 @@ export function AdminDashboardPage() {
           {tab === 'contact' && (
             <section className="mt-5">
               <Card>
-                <CardHeader><CardTitle>Contact Details</CardTitle></CardHeader>
+                <CardHeader><CardTitle>Hours &amp; Contact</CardTitle></CardHeader>
                 <CardContent className="grid gap-3 md:grid-cols-2">
+                  <p className="md:col-span-2 text-sm text-stone">
+                    Café and Farm Store hours below appear on Home, Café, Store, Contact, and the footer.
+                    Tip: use a middle dot (·) to split café lines, e.g. <code className="text-charcoal">Fri: 11am–2pm &amp; 5–8pm · Sat–Sun: 11am–9pm</code>.
+                    Keep these aligned with café table booking hours (Fri–Sun seating windows).
+                  </p>
                   <input className="field" value={contact.farmName} onChange={(e) => setContact((v) => ({ ...v, farmName: e.target.value }))} placeholder="Farm name" />
                   <input className="field" value={contact.email} onChange={(e) => setContact((v) => ({ ...v, email: e.target.value }))} placeholder="Email" />
                   <input className="field" value={contact.phone} onChange={(e) => setContact((v) => ({ ...v, phone: e.target.value }))} placeholder="Phone number" />
@@ -2881,18 +2895,27 @@ export function AdminDashboardPage() {
                   <input className="field" value={contact.whatsappSecondary} onChange={(e) => setContact((v) => ({ ...v, whatsappSecondary: e.target.value }))} placeholder="Second WhatsApp enquiry URL" />
                   <input className="field" value={contact.instagram} onChange={(e) => setContact((v) => ({ ...v, instagram: e.target.value }))} placeholder="Instagram URL" />
                   <input className="field md:col-span-2" value={contact.mapQuery} onChange={(e) => setContact((v) => ({ ...v, mapQuery: e.target.value }))} placeholder="Google map query" />
-                  <input className="field" value={contact.hoursCafe} onChange={(e) => setContact((v) => ({ ...v, hoursCafe: e.target.value }))} placeholder="Cafe hours" />
-                  <input className="field" value={contact.hoursStore} onChange={(e) => setContact((v) => ({ ...v, hoursStore: e.target.value }))} placeholder="Store hours" />
-                  <input className="field md:col-span-2" value={contact.hoursTours} onChange={(e) => setContact((v) => ({ ...v, hoursTours: e.target.value }))} placeholder="Tours hours" />
+                  <label className="block text-xs text-stone">
+                    Café opening hours (shown site-wide)
+                    <input className="field mt-1" value={contact.hoursCafe} onChange={(e) => setContact((v) => ({ ...v, hoursCafe: e.target.value }))} placeholder="Cafe hours" />
+                  </label>
+                  <label className="block text-xs text-stone">
+                    Farm Store opening hours
+                    <input className="field mt-1" value={contact.hoursStore} onChange={(e) => setContact((v) => ({ ...v, hoursStore: e.target.value }))} placeholder="Store hours" />
+                  </label>
+                  <label className="block text-xs text-stone md:col-span-2">
+                    Tours / other hours
+                    <input className="field mt-1" value={contact.hoursTours} onChange={(e) => setContact((v) => ({ ...v, hoursTours: e.target.value }))} placeholder="Tours hours" />
+                  </label>
                   <div className="md:col-span-2">
                     <Button onClick={async () => {
                       try {
                         await request('/api/admin/content/contact', token, { method: 'PUT', body: JSON.stringify(contact) })
-                        setMessage('Contact details updated')
+                        setMessage('Hours & contact details updated')
                       } catch (err) {
                         setError(err instanceof Error ? err.message : 'Failed to update contact details')
                       }
-                    }}>Save Contact Details</Button>
+                    }}>Save Hours &amp; Contact</Button>
                   </div>
                 </CardContent>
               </Card>

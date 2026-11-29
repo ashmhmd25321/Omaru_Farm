@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom'
 import { Analytics } from '@/components/site/Analytics'
+import { AnnouncementBar } from '@/components/site/AnnouncementBar'
 import { ScrollToTop } from '@/components/site/ScrollToTop'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
@@ -16,6 +17,7 @@ export function SiteLayout() {
       </a>
       <Analytics />
       <ScrollToTop />
+      <AnnouncementBar />
       <SiteHeader />
       <div id="main-content">
         <Outlet />

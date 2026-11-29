@@ -1,4 +1,5 @@
 import { MessageCircle } from 'lucide-react'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
 import { buildWhatsAppUrl, formatEnquiryNumber } from '@/utils/whatsapp'
 
 type WhatsAppContactNoteProps = {
@@ -45,6 +46,9 @@ export function WhatsAppContactNote({
             You can also reach our team anytime on WhatsApp — no form needed. Save our number or tap below to start a
             chat.
           </p>
+          <div className="mt-3">
+            <EnquiryPhoneLink className="text-xs" />
+          </div>
           <a
             href={chatUrl}
             target="_blank"

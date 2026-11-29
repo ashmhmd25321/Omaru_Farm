@@ -241,18 +241,26 @@ export async function ensureCommerceSchema() {
       lunch_covers INT NOT NULL DEFAULT 40,
       dinner_covers INT NOT NULL DEFAULT 30,
       max_party_size INT NOT NULL DEFAULT 10,
-      open_days VARCHAR(32) NOT NULL DEFAULT '4,5,6,0',
+      open_days VARCHAR(32) NOT NULL DEFAULT '5,6,0',
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )
   `)
   const [capRows] = await pool.query('SELECT id FROM cafe_capacity WHERE id = 1 LIMIT 1')
   if (!capRows[0]) {
-    // Default open days: Thu(4), Fri(5), Sat(6), Sun(0) — matches café hours.
+    // Default open days: Fri(5), Sat(6), Sun(0).
     await pool.query(
       `INSERT INTO cafe_capacity (id, lunch_covers, dinner_covers, max_party_size, open_days)
-       VALUES (1, 40, 30, 10, '4,5,6,0')`,
+       VALUES (1, 40, 30, 10, '5,6,0')`,
+    )
+  } else {
+    // Migrate legacy Thu–Sun open days to Fri–Sun when still on the old default.
+    await pool.query(
+      `UPDATE cafe_capacity SET open_days = '5,6,0'
+       WHERE id = 1 AND (open_days = '4,5,6,0' OR open_days IS NULL OR open_days = '')`,
     )
   }
+
+  await addColumnIfMissing('table_holds', 'arrival_time', 'VARCHAR(5) NULL')
 
   // Legacy soft holds used status "held"; treat them as pending confirmation.
   await pool.query(`UPDATE table_holds SET status = 'pending' WHERE status = 'held'`)
@@ -326,10 +334,63 @@ export async function ensureCommerceSchema() {
   if (toNumber(propCount[0]?.c, 0) === 0) {
     await pool.query(
       `INSERT INTO properties (slug, name, description, nightly_rate, min_nights, max_guests, cleaning_fee, sort_order) VALUES
-       ('rose-by-omaru-farm', 'Rose by Omaru Farm', 'Four-bedroom holiday home in Cowes with outdoor hot tub. Sleeps up to 10.', 450.00, 2, 10, 150.00, 10),
-       ('jasmine-by-omaru-farm', 'Jasmine by Omaru Farm', 'Five-bedroom holiday home near Cowes. Sleeps up to 12.', 520.00, 2, 12, 160.00, 20),
-       ('daisy-by-omaru-farm', 'Daisy by Omaru Farm', 'Daisy holiday home on Phillip Island (Airbnb sync enabled).', 380.00, 2, 8, 120.00, 30),
-       ('daphne-by-omaru-farm', 'Daphne by Omaru Farm', 'Daphne holiday home on Phillip Island (Airbnb sync enabled).', 380.00, 2, 8, 120.00, 40)`,
+       ('daisy', 'Daisy', 'On-farm self-contained cabin Daisy at Omaru Farm.', 280.00, 2, 4, 0.00, 10),
+       ('daphne', 'Daphne', 'On-farm self-contained cabin Daphne at Omaru Farm.', 320.00, 2, 4, 0.00, 20)`,
     )
   }
+
+  // Ensure holiday homes are bookable on the website (idempotent for existing DBs).
+  // Rates are starting values — Admin → Stays can amend nightly rate / fees / iCal URLs.
+  await ensurePropertyIfMissing(pool, {
+    slug: 'rose',
+    name: 'Rose by Omaru Farm',
+    description:
+      'Spacious four-bedroom holiday home in Cowes, Phillip Island — outdoor hot tub, fully equipped kitchen, close to beaches and the Penguin Parade.',
+    nightlyRate: 420,
+    minNights: 2,
+    maxGuests: 10,
+    cleaningFee: 150,
+    sortOrder: 30,
+  })
+  await ensurePropertyIfMissing(pool, {
+    slug: 'jasmine',
+    name: 'Jasmine by Omaru Farm',
+    description:
+      'Five-bedroom holiday home near Cowes for families and friends — walk to town and foreshore, kitchen, wifi, parking, and island attractions nearby.',
+    nightlyRate: 480,
+    minNights: 2,
+    maxGuests: 12,
+    cleaningFee: 180,
+    sortOrder: 40,
+  })
+}
+
+async function ensurePropertyIfMissing(pool, property) {
+  const [bySlug] = await pool.query('SELECT id FROM properties WHERE slug = ? LIMIT 1', [property.slug])
+  if (bySlug[0]) return
+  const [byName] = await pool.query('SELECT id FROM properties WHERE name = ? LIMIT 1', [property.name])
+  if (byName[0]) {
+    await pool.query('UPDATE properties SET slug = ? WHERE id = ? AND (slug IS NULL OR slug = "")', [
+      property.slug,
+      byName[0].id,
+    ])
+    return
+  }
+  const token = crypto.randomBytes(24).toString('hex')
+  await pool.query(
+    `INSERT INTO properties
+      (slug, name, description, nightly_rate, min_nights, max_guests, cleaning_fee, ical_export_token, is_active, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    [
+      property.slug,
+      property.name,
+      property.description,
+      property.nightlyRate,
+      property.minNights,
+      property.maxGuests,
+      property.cleaningFee,
+      token,
+      property.sortOrder,
+    ],
+  )
 }

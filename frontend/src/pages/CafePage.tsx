@@ -16,6 +16,17 @@ import {
 import { productImageUrl } from '@/utils/productImage'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
+import { PromotionsStrip } from '@/components/site/PromotionsStrip'
+import { cafeHoursLines, useContactHours } from '@/hooks/useContactHours'
+import { usePageContent } from '@/hooks/usePageContent'
+import {
+  CAFE_HOURS_COPY,
+  cafeArrivalTimesForDate,
+  cafeSlotFromArrival,
+  formatArrivalLabel,
+  weekdayFromISODate,
+} from '@/utils/cafeHours'
 import {
   DEFAULT_WHATSAPP_NUMBER,
   DEFAULT_WHATSAPP_SECONDARY_NUMBER,
@@ -28,6 +39,9 @@ const GOLD_GRADIENT = 'linear-gradient(135deg, #775a19 0%, #c5a059 100%)'
 type CafeAvailability = {
   date: string
   slot: string
+  arrivalTime?: string | null
+  arrivalLabel?: string | null
+  arrivalTimes?: string[]
   open: boolean
   capacity: number
   booked: number
@@ -39,13 +53,25 @@ type CafeAvailability = {
   openDayNames?: string[]
 }
 
-function cafeSlotFromTimeLabel(timeSlot: string): 'lunch' | 'dinner' {
-  return timeSlot.toLowerCase().includes('dinner') ? 'dinner' : 'lunch'
-}
-
 function guestCountFromLabel(guests: string): number {
   const n = parseInt(guests, 10)
   return Number.isFinite(n) && n > 0 ? n : 2
+}
+
+function nextOpenCafeDate(from = new Date()): string {
+  const d = new Date(from)
+  d.setHours(12, 0, 0, 0)
+  for (let i = 0; i < 14; i += 1) {
+    const day = d.getDay()
+    if (day === 5 || day === 6 || day === 0) {
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      const dayNum = String(d.getDate()).padStart(2, '0')
+      return `${y}-${m}-${dayNum}`
+    }
+    d.setDate(d.getDate() + 1)
+  }
+  return d.toISOString().slice(0, 10)
 }
 
 const fadeUp = {
@@ -106,6 +132,9 @@ function menuImageUrl(image: string | undefined | null): string | null {
 }
 
 export function CafePage() {
+  const contactHours = useContactHours()
+  const pageContent = usePageContent('cafe')
+  const cafeDisplayLines = cafeHoursLines(contactHours.hoursCafe)
   const pad2 = (n: number) => `${n}`.padStart(2, '0')
   const toISODate = (d: Date) => {
     const y = d.getFullYear()
@@ -115,9 +144,7 @@ export function CafePage() {
   }
   const todayISO = toISODate(new Date())
 
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() + 1); return toISODate(d)
-  })
+  const [selectedDate, setSelectedDate] = useState(() => nextOpenCafeDate())
   const dateInputRef = useRef<HTMLInputElement | null>(null)
   const openPicker = (el: HTMLInputElement | null) => {
     if (!el) return
@@ -128,12 +155,12 @@ export function CafePage() {
     el.click()
   }
 
-  const [guests,   setGuests]   = useState('2 Guests')
-  const [timeSlot, setTimeSlot] = useState('Lunch 12:00 – 15:00')
-  const [name,     setName]     = useState('')
-  const [email,    setEmail]    = useState('')
-  const [phone,    setPhone]    = useState('')
-  const [notes,    setNotes]    = useState('')
+  const [guests, setGuests] = useState('2 Guests')
+  const [arrivalTime, setArrivalTime] = useState(() => cafeArrivalTimesForDate(nextOpenCafeDate())[0] ?? '')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [notes, setNotes] = useState('')
   const [website, setWebsite] = useState('')
   const [businessNumber, setBusinessNumber] = useState(DEFAULT_WHATSAPP_NUMBER)
   const [secondaryNumber, setSecondaryNumber] = useState(DEFAULT_WHATSAPP_SECONDARY_NUMBER)
@@ -159,15 +186,27 @@ export function CafePage() {
     })
   }, [selectedDate])
 
-  const selectedSlot = cafeSlotFromTimeLabel(timeSlot)
+  const arrivalOptions = useMemo(() => cafeArrivalTimesForDate(selectedDate), [selectedDate])
+  const selectedSlot = cafeSlotFromArrival(selectedDate, arrivalTime)
   const selectedCovers = guestCountFromLabel(guests)
   const canSubmit =
     !formState.loading &&
     !availabilityLoading &&
+    Boolean(arrivalTime) &&
     Boolean(availability?.available)
 
   useEffect(() => {
-    if (!selectedDate) {
+    if (!arrivalOptions.length) {
+      setArrivalTime('')
+      return
+    }
+    if (!arrivalOptions.includes(arrivalTime)) {
+      setArrivalTime(arrivalOptions[0] ?? '')
+    }
+  }, [arrivalOptions, arrivalTime])
+
+  useEffect(() => {
+    if (!selectedDate || !arrivalTime || !selectedSlot) {
       setAvailability(null)
       return
     }
@@ -175,6 +214,7 @@ export function CafePage() {
     setAvailabilityLoading(true)
     const params = new URLSearchParams({
       date: selectedDate,
+      arrivalTime,
       slot: selectedSlot,
       covers: String(selectedCovers),
     })
@@ -192,7 +232,7 @@ export function CafePage() {
         if (!controller.signal.aborted) setAvailabilityLoading(false)
       })
     return () => controller.abort()
-  }, [selectedDate, selectedSlot, selectedCovers])
+  }, [selectedDate, arrivalTime, selectedSlot, selectedCovers])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -321,6 +361,15 @@ export function CafePage() {
     const notesText = notes.trim()
 
     try {
+      if (!selectedSlot || !arrivalTime) {
+        setFormState({
+          loading: false,
+          success: false,
+          error: 'Please choose a valid arrival time within café opening hours.',
+        })
+        return
+      }
+
       const holdRes = await fetch(apiUrl('/api/table-holds'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -329,6 +378,7 @@ export function CafePage() {
           email,
           phone: trimmedPhone,
           partyDate: selectedDate,
+          arrivalTime,
           slot: selectedSlot,
           covers: guestCount,
           notes: notesText,
@@ -347,7 +397,7 @@ export function CafePage() {
       const holdNumber = String(holdPayload?.holdNumber ?? '').trim()
       const submittedEmail = email.trim()
       setLastHoldNumber(holdNumber)
-      setLastHoldSummary(`${prettyDate} · ${timeSlot} · ${guestCount} guests`)
+      setLastHoldSummary(`${prettyDate} · ${formatArrivalLabel(arrivalTime)} · ${guestCount} guests`)
       setLastHoldEmail(submittedEmail)
       setFormState({ loading: false, success: true, error: '' })
       setName('')
@@ -382,7 +432,7 @@ export function CafePage() {
     <>
       <Seo
         title="Café Omaru | Farm-to-Table Dining on Phillip Island"
-        description="Sri Lankan flavours meet Phillip Island charm at Café Omaru. Lunch and dinner only — no breakfast. Set menu featuring authentic Sri Lankan cuisine, fully licensed bar, local wines. Dog friendly. Open Thu–Sun."
+        description="Sri Lankan flavours meet Phillip Island charm at Café Omaru. Choose an exact arrival time in 15-minute intervals. Open Fri–Sun. Dog friendly."
         path="/cafe"
         image="/images/farm/AEA8C771269A966E816D1F714AD4BE2D.JPG"
       />
@@ -411,7 +461,7 @@ export function CafePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.1 }}
             >
-              Established Tradition
+              {pageContent.heroKicker.trim() || 'Established Tradition'}
             </motion.p>
             <motion.h1
               className="hero-headline mx-auto max-w-3xl font-heading text-[2.5rem] font-semibold leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_2px_24px_rgba(22,14,4,0.5)] sm:text-5xl md:text-[3.75rem]"
@@ -419,9 +469,25 @@ export function CafePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
-              A Beautiful View,<br />
-              <span className="italic text-gold">Authentic Flavour.</span>
+              {pageContent.heroTitle.trim() ? (
+                pageContent.heroTitle
+              ) : (
+                <>
+                  A Beautiful View,<br />
+                  <span className="italic text-gold">Authentic Flavour.</span>
+                </>
+              )}
             </motion.h1>
+            {pageContent.heroLead.trim() ? (
+              <motion.p
+                className="mx-auto mt-5 max-w-lg font-body text-base leading-[1.75] text-white/90"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.3 }}
+              >
+                {pageContent.heroLead}
+              </motion.p>
+            ) : null}
             <motion.div
               className="mt-8 flex flex-wrap items-center justify-center gap-3"
               initial={{ opacity: 0, y: 14 }}
@@ -445,6 +511,8 @@ export function CafePage() {
           </div>
         </section>
 
+        <PromotionsStrip placement="cafe" />
+
         {/* ══════════════════════════════════════════
             INFO STRIP — hours, dog-friendly, address
         ══════════════════════════════════════════ */}
@@ -453,10 +521,21 @@ export function CafePage() {
             <div className="flex items-start gap-3">
               <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-gold" aria-hidden />
               <div>
-                <p className="font-body text-xs font-semibold text-charcoal">
-                  Thu–Fri: 10am–2pm &amp; 5–8pm
-                </p>
-                <p className="mt-0.5 font-body text-xs text-stone">Sat–Sun: 10am–8pm · Lunch &amp; dinner only</p>
+                {cafeDisplayLines.length >= 2 ? (
+                  <>
+                    <p className="font-body text-xs font-semibold text-charcoal">{cafeDisplayLines[0]}</p>
+                    <p className="mt-0.5 font-body text-xs text-stone">{cafeDisplayLines.slice(1).join(' · ')}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-body text-xs font-semibold text-charcoal">
+                      {contactHours.hoursCafe || CAFE_HOURS_COPY.friday}
+                    </p>
+                    {!contactHours.hoursCafe ? (
+                      <p className="mt-0.5 font-body text-xs text-stone">{CAFE_HOURS_COPY.weekend}</p>
+                    ) : null}
+                  </>
+                )}
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -926,6 +1005,9 @@ export function CafePage() {
                 <p className="mx-auto mt-4 max-w-sm font-body text-base leading-[1.75] text-stone">
                   Table reservations ensure the best experience. We recommend booking ahead for weekend service.
                 </p>
+                <div className="mt-4 flex justify-center">
+                  <EnquiryPhoneLink />
+                </div>
               </div>
 
               {/* Form */}
@@ -950,7 +1032,9 @@ export function CafePage() {
                     </p>
                   ) : null}
                   <p className="mx-auto mt-3 max-w-sm font-body text-xs text-stone">
-                    We&apos;ll confirm by phone or email. Optional: message us on WhatsApp at{' '}
+                    We&apos;ll confirm by phone or email. For enquiries call{' '}
+                    <EnquiryPhoneLink label="" showIcon={false} className="inline font-semibold text-gold-deep" />
+                    , or message us on WhatsApp at{' '}
                     <a
                       className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
                       href={`https://wa.me/${businessNumber}`}
@@ -1008,9 +1092,9 @@ export function CafePage() {
                   >
                     {availabilityLoading ? (
                       <p>Checking availability…</p>
-                    ) : availability?.available ? (
+                    ) : availability?.available && arrivalTime ? (
                       <p>
-                        <span className="font-semibold capitalize">{availability.slot}</span> on {prettyDate}:{' '}
+                        <span className="font-semibold">{formatArrivalLabel(arrivalTime)}</span> on {prettyDate}:{' '}
                         <span className="font-semibold">
                           {availability.remaining} of {availability.capacity} seats available
                         </span>
@@ -1018,7 +1102,12 @@ export function CafePage() {
                       </p>
                     ) : (
                       <p className="font-medium">
-                        {availability?.reason || 'Choose a date and time to check availability.'}
+                        {availability?.reason ||
+                          (weekdayFromISODate(selectedDate) === 5 ||
+                          weekdayFromISODate(selectedDate) === 6 ||
+                          weekdayFromISODate(selectedDate) === 0
+                            ? 'Choose an arrival time to check availability.'
+                            : 'Café is open Friday–Sunday. Please choose another date.')}
                       </p>
                     )}
                   </div>
@@ -1074,23 +1163,34 @@ export function CafePage() {
                     </label>
                   </div>
 
-                  {/* Row 2: Time slot */}
+                  {/* Row 2: Exact arrival time (15-minute intervals) */}
                   <label className="block">
                     <span className="font-body text-[0.65rem] font-semibold uppercase tracking-[0.28em] text-stone">
-                      Preferred Time
+                      Arrival time
                     </span>
                     <div className="relative mt-2">
                       <select
-                        value={timeSlot}
-                        onChange={(e) => setTimeSlot(e.target.value)}
+                        value={arrivalTime}
+                        onChange={(e) => setArrivalTime(e.target.value)}
                         className="field w-full appearance-none pr-8"
-                        aria-label="Time slot"
+                        aria-label="Arrival time"
+                        disabled={!arrivalOptions.length}
                       >
-                        <option>Lunch 12:00 – 15:00</option>
-                        <option>Dinner 17:00 – 20:00</option>
+                        {!arrivalOptions.length ? (
+                          <option value="">Closed — choose Fri, Sat, or Sun</option>
+                        ) : (
+                          arrivalOptions.map((t) => (
+                            <option key={t} value={t}>
+                              {formatArrivalLabel(t)}
+                            </option>
+                          ))
+                        )}
                       </select>
                       <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/55" aria-hidden />
                     </div>
+                    <p className="mt-1 font-body text-[0.6rem] text-stone/55">
+                      15-minute intervals · {CAFE_HOURS_COPY.short}
+                    </p>
                   </label>
 
                   {/* Row 3: Name + Email */}
@@ -1170,7 +1270,7 @@ export function CafePage() {
                       <p className="mt-3 font-body text-sm text-red-600">{formState.error}</p>
                     )}
                     <p className="mt-4 font-body text-xs text-stone/50">
-                      Completes on this website · pending until our team confirms · Thu–Sun
+                      Completes on this website · pending until our team confirms · Fri–Sun
                     </p>
                   </div>
                 </form>

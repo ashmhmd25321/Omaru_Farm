@@ -5,13 +5,13 @@ const contactDetails = {
   addressLine1: '776 Ventnor Road, Ventnor',
   addressLine2: 'Phillip Island VIC 3922',
   email: 'Omarufarmcafe@gmail.com',
-  phone: '+61 476 302 477',
+  phone: '0476 302 477',
   whatsapp: 'https://wa.me/61427558536',
   whatsappSecondary: 'https://wa.me/61476302477',
   instagram: 'https://instagram.com',
   mapQuery: '776 Ventnor Road, Ventnor, Phillip Island VIC 3922, Australia',
-  hoursCafe: 'Thu–Fri: 10am–2pm & 5–8pm · Sat–Sun: 10am–8pm',
-  hoursStore: 'Mon–Sun: 9am–5pm',
+  hoursCafe: 'Fri: 11am-2pm & 5-8pm · Sat-Sun: 11am-9pm',
+  hoursStore: 'Mon-Sun: 9am-5pm',
   hoursTours: 'By appointment',
 }
 

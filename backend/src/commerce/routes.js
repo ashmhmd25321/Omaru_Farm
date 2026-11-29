@@ -4,6 +4,17 @@ import jwt from 'jsonwebtoken'
 import { pool } from '../db.js'
 import { resolveShippingQuote } from './shipping.js'
 import { auspostConfigured, validateAustralianDestination } from './auspost.js'
+import {
+  CAFE_OPEN_DAYS_DEFAULT,
+  cafeArrivalTimesForDate,
+  cafeHoursSummary,
+  cafeSlotFromArrival,
+  formatArrivalLabel,
+  isValidCafeArrival,
+  normalizeArrivalTime,
+  weekdayFromISODate,
+  weekdayName,
+} from './cafeHours.js'
 import { getStripe, stripeConfigured, getPublishableKey, getCurrency, toStripeAmount } from './stripe.js'
 import { buildIcalCalendar, fetchAndParseIcal } from './ical.js'
 import {
@@ -1258,10 +1269,11 @@ export function registerCommerceRoutes(app, {
   }
 
   function parseOpenDays(raw) {
-    return String(raw ?? '4,5,6,0')
+    const parsed = String(raw ?? CAFE_OPEN_DAYS_DEFAULT.join(','))
       .split(',')
       .map((v) => Number(v.trim()))
       .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+    return parsed.length ? parsed : [...CAFE_OPEN_DAYS_DEFAULT]
   }
 
   async function getCafeCapacitySettings() {
@@ -1294,17 +1306,26 @@ export function registerCommerceRoutes(app, {
     const ignoreClosed = Boolean(options.ignoreClosed)
     const db = options.db ?? pool
     const settings = options.settings ?? (await getCafeCapacitySettings())
-    const slot = normalizeCafeSlot(slotInput)
+    const arrivalTime = normalizeArrivalTime(options.arrivalTime ?? '')
+    const arrivalTimes = cafeArrivalTimesForDate(partyDate)
+    let slot = normalizeCafeSlot(slotInput)
+    if (arrivalTime) {
+      const derived = cafeSlotFromArrival(partyDate, arrivalTime)
+      if (derived) slot = derived
+    }
     const partyCovers = Math.max(1, Math.floor(toNumber(covers, 1)))
-    const day = new Date(`${partyDate}T12:00:00`).getDay()
-    const open = settings.openDays.includes(day)
+    const day = weekdayFromISODate(partyDate)
+    const open = settings.openDays.includes(day) && arrivalTimes.length > 0
     const capacity = slot === 'dinner' ? settings.dinnerCovers : settings.lunchCovers
     const treatAsOpen = open || ignoreClosed
     const booked = treatAsOpen ? await getSlotBookedCovers(partyDate, slot, excludeHoldId, db) : 0
     const remaining = treatAsOpen ? Math.max(0, capacity - booked) : 0
     let reason = ''
-    if (!open && !ignoreClosed) {
-      reason = `Café is closed on ${WEEKDAY_NAMES[day] ?? 'this day'}. Open Thu–Sun.`
+    const arrivalOk = !arrivalTime || isValidCafeArrival(partyDate, arrivalTime)
+    if (!settings.openDays.includes(day) && !ignoreClosed) {
+      reason = `Café is closed on ${weekdayName(day)}. Open Fri–Sun.`
+    } else if (arrivalTime && !arrivalOk) {
+      reason = `Please choose an arrival time within café opening hours (15-minute intervals).`
     } else if (partyCovers > settings.maxPartySize) {
       reason = `Maximum party size is ${settings.maxPartySize} guests. Please contact us for larger groups.`
     } else if (remaining <= 0) {
@@ -1312,22 +1333,28 @@ export function registerCommerceRoutes(app, {
     } else if (partyCovers > remaining) {
       reason = `Only ${remaining} seat${remaining === 1 ? '' : 's'} left for this ${slot}.`
     }
+    const available =
+      (open || ignoreClosed) &&
+      arrivalOk &&
+      partyCovers <= settings.maxPartySize &&
+      partyCovers <= remaining
     return {
       date: partyDate,
       slot,
+      arrivalTime: arrivalTime || null,
+      arrivalLabel: arrivalTime ? formatArrivalLabel(arrivalTime) : null,
+      arrivalTimes,
       open,
       capacity,
       booked,
       remaining,
       covers: partyCovers,
       maxPartySize: settings.maxPartySize,
-      available:
-        (open || ignoreClosed) &&
-        partyCovers <= settings.maxPartySize &&
-        partyCovers <= remaining,
+      available,
       reason,
       openDays: settings.openDays,
       openDayNames: settings.openDays.map((d) => WEEKDAY_NAMES[d]),
+      hours: cafeHoursSummary(),
     }
   }
 
@@ -1347,15 +1374,21 @@ export function registerCommerceRoutes(app, {
   app.get('/api/cafe/availability', async (req, res) => {
     try {
       const date = String(req.query.date ?? '').slice(0, 10)
-      const slot = String(req.query.slot ?? 'lunch')
+      const arrivalTime = normalizeArrivalTime(req.query.arrivalTime ?? req.query.time ?? '')
+      const slotFromArrival = arrivalTime ? cafeSlotFromArrival(date, arrivalTime) : null
+      const slot = String(req.query.slot ?? slotFromArrival ?? 'lunch')
       const covers = toNumber(req.query.covers, 2)
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return res.status(400).json({ message: 'Valid date is required (YYYY-MM-DD)' })
       }
-      res.json(await getCafeAvailability(date, slot, covers))
+      res.json(await getCafeAvailability(date, slot, covers, 0, { arrivalTime }))
     } catch (error) {
       sendServerError(res, 'Failed to load café availability', error)
     }
+  })
+
+  app.get('/api/cafe/hours', (_req, res) => {
+    res.json(cafeHoursSummary())
   })
 
   app.get('/api/admin/cafe-capacity', requireAdmin, async (_req, res) => {
@@ -1375,7 +1408,7 @@ export function registerCommerceRoutes(app, {
       let openDays = Array.isArray(body.openDays)
         ? body.openDays.map((d) => Number(d)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
         : parseOpenDays(body.openDays)
-      if (openDays.length === 0) openDays = [4, 5, 6, 0]
+      if (openDays.length === 0) openDays = [...CAFE_OPEN_DAYS_DEFAULT]
       await pool.query(
         `INSERT INTO cafe_capacity (id, lunch_covers, dinner_covers, max_party_size, open_days)
          VALUES (1, ?, ?, ?, ?)
@@ -1408,7 +1441,9 @@ export function registerCommerceRoutes(app, {
     const email = String(body.email ?? '').trim().toLowerCase().slice(0, 180)
     const phone = String(body.phone ?? '').trim().slice(0, 40)
     const normalizedPartyDate = toDateOnly(body.partyDate ?? body.date ?? '')
-    const slot = normalizeCafeSlot(body.slot)
+    const arrivalTime = normalizeArrivalTime(body.arrivalTime ?? body.time ?? '')
+    const derivedSlot = arrivalTime ? cafeSlotFromArrival(normalizedPartyDate, arrivalTime) : null
+    const slot = normalizeCafeSlot(derivedSlot ?? body.slot)
     const covers = Math.max(1, Math.floor(toNumber(body.covers ?? body.guestCount, 2)))
     const notes = String(body.notes ?? '').slice(0, 2000)
 
@@ -1423,6 +1458,11 @@ export function registerCommerceRoutes(app, {
     }
     if (!isValidISODate(normalizedPartyDate)) {
       return res.status(400).json({ message: 'Please enter a valid dining date.' })
+    }
+    if (!arrivalTime || !isValidCafeArrival(normalizedPartyDate, arrivalTime) || !derivedSlot) {
+      return res.status(400).json({
+        message: 'Please choose a valid arrival time in 15-minute intervals within café opening hours.',
+      })
     }
 
     const ipRetryAfter = checkWindowedLimit(tableHoldAttemptMap, ip, TABLE_HOLD_MAX_ATTEMPTS)
@@ -1459,6 +1499,7 @@ export function registerCommerceRoutes(app, {
       const availability = await getCafeAvailability(normalizedPartyDate, slot, covers, 0, {
         db: conn,
         settings,
+        arrivalTime,
       })
       if (!availability.available) {
         await conn.rollback()
@@ -1470,9 +1511,20 @@ export function registerCommerceRoutes(app, {
 
       const number = holdNumber()
       const [result] = await conn.query(
-        `INSERT INTO table_holds (hold_number, full_name, email, phone, party_date, slot, covers, notes, status, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY)))`,
-        [number, fullName, email, phone, normalizedPartyDate, slot, covers, notes, normalizedPartyDate],
+        `INSERT INTO table_holds (hold_number, full_name, email, phone, party_date, slot, arrival_time, covers, notes, status, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY)))`,
+        [
+          number,
+          fullName,
+          email,
+          phone,
+          normalizedPartyDate,
+          slot,
+          arrivalTime,
+          covers,
+          notes,
+          normalizedPartyDate,
+        ],
       )
       await conn.commit()
 
@@ -1481,9 +1533,11 @@ export function registerCommerceRoutes(app, {
         email,
         bookingDate: normalizedPartyDate,
         guestCount: covers,
-        timeFrom: slot,
+        timeFrom: formatArrivalLabel(arrivalTime),
         source: 'cafe-table',
-        message: notes || `Table request ${number} for ${covers} guests.`,
+        message:
+          notes ||
+          `Table request ${number} for ${covers} guests · arrival ${formatArrivalLabel(arrivalTime)} (${slot}).`,
       }).catch((error) => console.error('Table hold email failed', error.message))
 
       res.status(201).json({
@@ -1491,10 +1545,12 @@ export function registerCommerceRoutes(app, {
         holdNumber: number,
         partyDate: normalizedPartyDate,
         slot,
+        arrivalTime,
+        arrivalLabel: formatArrivalLabel(arrivalTime),
         covers,
         status: 'pending',
         message: 'Request received — pending confirmation from our team.',
-        availability: await getCafeAvailability(normalizedPartyDate, slot, 1),
+        availability: await getCafeAvailability(normalizedPartyDate, slot, 1, 0, { arrivalTime }),
       })
     } catch (error) {
       try {
@@ -1513,13 +1569,15 @@ export function registerCommerceRoutes(app, {
       await expireTableHolds()
       const [rows] = await pool.query(
         `SELECT id, hold_number AS holdNumber, full_name AS fullName, email, phone, party_date AS partyDate,
-                slot, covers, notes, status, expires_at AS expiresAt, created_at AS createdAt
+                slot, arrival_time AS arrivalTime, covers, notes, status, expires_at AS expiresAt, created_at AS createdAt
          FROM table_holds ORDER BY id DESC LIMIT 500`,
       )
       res.json(
         rows.map((row) => ({
           ...row,
           partyDate: toDateOnly(row.partyDate),
+          arrivalTime: row.arrivalTime ? normalizeArrivalTime(row.arrivalTime) : null,
+          arrivalLabel: row.arrivalTime ? formatArrivalLabel(row.arrivalTime) : null,
           expiresAt: toDateOnly(row.expiresAt) || row.expiresAt,
         })),
       )
@@ -1534,7 +1592,8 @@ export function registerCommerceRoutes(app, {
 
     try {
       const [existingRows] = await pool.query(
-        `SELECT id, full_name AS fullName, email, phone, party_date AS partyDate, slot, covers, notes, status
+        `SELECT id, full_name AS fullName, email, phone, party_date AS partyDate, slot,
+                arrival_time AS arrivalTime, covers, notes, status
          FROM table_holds WHERE id = ? LIMIT 1`,
         [id],
       )
@@ -1553,7 +1612,11 @@ export function registerCommerceRoutes(app, {
       const partyDate = body.partyDate !== undefined
         ? toDateOnly(body.partyDate)
         : toDateOnly(existing.partyDate)
-      const slot = body.slot !== undefined ? normalizeCafeSlot(body.slot) : normalizeCafeSlot(existing.slot)
+      const arrivalTime = body.arrivalTime !== undefined
+        ? normalizeArrivalTime(body.arrivalTime)
+        : normalizeArrivalTime(existing.arrivalTime ?? '')
+      const derivedSlot = arrivalTime ? cafeSlotFromArrival(partyDate, arrivalTime) : null
+      const slot = normalizeCafeSlot(derivedSlot ?? (body.slot !== undefined ? body.slot : existing.slot))
       const covers = body.covers !== undefined
         ? Math.max(1, Math.floor(toNumber(body.covers, existing.covers)))
         : Math.max(1, Math.floor(toNumber(existing.covers, 1)))
@@ -1562,12 +1625,21 @@ export function registerCommerceRoutes(app, {
       if (!fullName || !email || !/^\d{4}-\d{2}-\d{2}$/.test(partyDate)) {
         return res.status(400).json({ message: 'Name, email, and a valid dining date are required' })
       }
+      if (arrivalTime && !isValidCafeArrival(partyDate, arrivalTime)) {
+        return res.status(400).json({
+          message: 'Arrival time must be a 15-minute slot within café opening hours.',
+        })
+      }
 
       const existingPartyDate = toDateOnly(existing.partyDate)
       const existingSlot = normalizeCafeSlot(existing.slot)
+      const existingArrival = normalizeArrivalTime(existing.arrivalTime ?? '')
       const existingCovers = Math.max(1, Math.floor(toNumber(existing.covers, 1)))
       const scheduleChanged =
-        partyDate !== existingPartyDate || slot !== existingSlot || covers !== existingCovers
+        partyDate !== existingPartyDate ||
+        slot !== existingSlot ||
+        arrivalTime !== existingArrival ||
+        covers !== existingCovers
       const bodyKeys = Object.keys(body)
       const statusOnly =
         body.status !== undefined &&
@@ -1578,6 +1650,7 @@ export function registerCommerceRoutes(app, {
       if (!statusOnly && scheduleChanged && ACTIVE_HOLD_STATUSES.includes(status)) {
         const availability = await getCafeAvailability(partyDate, slot, covers, id, {
           ignoreClosed: true,
+          arrivalTime,
         })
         if (!availability.available) {
           return res.status(409).json({
@@ -1589,15 +1662,27 @@ export function registerCommerceRoutes(app, {
 
       await pool.query(
         `UPDATE table_holds
-         SET full_name = ?, email = ?, phone = ?, party_date = ?, slot = ?, covers = ?, notes = ?,
+         SET full_name = ?, email = ?, phone = ?, party_date = ?, slot = ?, arrival_time = ?, covers = ?, notes = ?,
              status = ?, expires_at = TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))
          WHERE id = ?`,
-        [fullName, email, phone, partyDate, slot, covers, notes, status, partyDate, id],
+        [
+          fullName,
+          email,
+          phone,
+          partyDate,
+          slot,
+          arrivalTime || null,
+          covers,
+          notes,
+          status,
+          partyDate,
+          id,
+        ],
       )
 
       const [updatedRows] = await pool.query(
         `SELECT id, hold_number AS holdNumber, full_name AS fullName, email, phone, party_date AS partyDate,
-                slot, covers, notes, status, expires_at AS expiresAt, created_at AS createdAt
+                slot, arrival_time AS arrivalTime, covers, notes, status, expires_at AS expiresAt, created_at AS createdAt
          FROM table_holds WHERE id = ? LIMIT 1`,
         [id],
       )
@@ -1608,6 +1693,8 @@ export function registerCommerceRoutes(app, {
           ? {
               ...hold,
               partyDate: toDateOnly(hold.partyDate),
+              arrivalTime: hold.arrivalTime ? normalizeArrivalTime(hold.arrivalTime) : null,
+              arrivalLabel: hold.arrivalTime ? formatArrivalLabel(hold.arrivalTime) : null,
               expiresAt: toDateOnly(hold.expiresAt) || hold.expiresAt,
             }
           : null,
@@ -2165,14 +2252,22 @@ export function registerCommerceRoutes(app, {
     expirePendingPayments().catch((e) => console.warn('expire pending payments', e.message))
   }, 60 * 1000)
 
+  // Import Airbnb/Booking.com iCal feeds. Default 5 minutes (was 30).
+  // Override with ICAL_SYNC_INTERVAL_MS (min 60_000). Does not speed up how often
+  // Airbnb/Booking.com re-read Omaru's export feed.
+  const icalSyncIntervalMs = Math.max(
+    60_000,
+    Number(process.env.ICAL_SYNC_INTERVAL_MS ?? 5 * 60 * 1000) || 5 * 60 * 1000,
+  )
   setInterval(() => {
     syncAllIcalFeeds().catch((e) => console.warn('ical sync', e.message))
-  }, 30 * 60 * 1000)
+  }, icalSyncIntervalMs)
 
   // Kick off once shortly after boot
   setTimeout(() => {
     expirePendingPayments().catch((e) => console.warn('expire pending payments', e.message))
     expireTableHolds().catch((e) => console.warn('expire holds', e.message))
+    syncAllIcalFeeds().catch((e) => console.warn('ical sync', e.message))
   }, 5_000)
 
   // ── Customer auth & dashboard ───────────────────────────

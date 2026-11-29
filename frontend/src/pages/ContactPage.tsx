@@ -4,6 +4,8 @@ import { motion } from 'framer-motion'
 import { ArrowUpRight, ChevronDown, Clock3, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
+import { ENQUIRY_PHONE_DISPLAY, ENQUIRY_PHONE_TEL } from '@/components/site/EnquiryPhone'
+import { cafeHoursLines, sanitizeHoursText } from '@/hooks/useContactHours'
 import { buildWhatsAppUrl, formatEnquiryNumber, parseWhatsAppNumber } from '@/utils/whatsapp'
 
 const OLIVE_BTN = '#6B5E0D'
@@ -26,16 +28,13 @@ const FALLBACK_CONTACT: ContactDetails = {
   addressLine1: '776 Ventnor Road, Ventnor',
   addressLine2: 'Phillip Island VIC 3922',
   email: 'Omarufarmcafe@gmail.com',
-  phone: '+61 476 302 477',
+  phone: ENQUIRY_PHONE_DISPLAY,
   whatsapp: 'https://wa.me/61427558536',
   whatsappSecondary: 'https://wa.me/61476302477',
   mapQuery: '776 Ventnor Road, Ventnor, Phillip Island VIC 3922, Australia',
-  hoursCafe: 'Thu–Fri: 10am–2pm & 5–8pm · Sat–Sun: 10am–8pm',
-  hoursStore: 'Mon–Sun: 9am–5pm',
+  hoursCafe: 'Fri: 11am-2pm & 5-8pm · Sat-Sun: 11am-9pm',
+  hoursStore: 'Mon-Sun: 9am-5pm',
 }
-
-/** Display lines for café column when using structured fallback copy */
-const CAFE_HOURS_DISPLAY = ['Thu–Fri: 10am–2pm,', '5pm–8pm', 'Sat–Sun: 10am–8pm'] as const
 
 const fadeUp = {
   hidden: { opacity: 0, y: 22 },
@@ -85,8 +84,8 @@ export function ContactPage() {
           whatsapp: String(row.whatsapp ?? FALLBACK_CONTACT.whatsapp),
           whatsappSecondary: String(row.whatsappSecondary ?? FALLBACK_CONTACT.whatsappSecondary),
           mapQuery: String(row.mapQuery ?? FALLBACK_CONTACT.mapQuery),
-          hoursCafe: String(row.hoursCafe ?? FALLBACK_CONTACT.hoursCafe),
-          hoursStore: String(row.hoursStore ?? FALLBACK_CONTACT.hoursStore),
+          hoursCafe: sanitizeHoursText(String(row.hoursCafe ?? FALLBACK_CONTACT.hoursCafe)),
+          hoursStore: sanitizeHoursText(String(row.hoursStore ?? FALLBACK_CONTACT.hoursStore)),
         })
       })
       .catch((error) => {
@@ -103,7 +102,16 @@ export function ContactPage() {
     () => `https://www.google.com/maps?q=${encodeURIComponent(details.mapQuery)}&z=15&hl=en&output=embed`,
     [details.mapQuery],
   )
-  const phoneHref = useMemo(() => `tel:${details.phone.replace(/[^\d+]/g, '')}`, [details.phone])
+  const phoneHref = useMemo(() => {
+    const digits = details.phone.replace(/[^\d+]/g, '')
+    if (!digits) return ENQUIRY_PHONE_TEL
+    return `tel:${digits.startsWith('+') || digits.startsWith('0') ? digits : `+${digits}`}`
+  }, [details.phone])
+  const phoneDisplay = useMemo(() => {
+    const digits = details.phone.replace(/\D/g, '')
+    if (!digits) return ENQUIRY_PHONE_DISPLAY
+    return formatEnquiryNumber(digits.startsWith('0') ? `61${digits.slice(1)}` : digits)
+  }, [details.phone])
   const whatsappNumber = useMemo(() => parseWhatsAppNumber(details.whatsapp), [details.whatsapp])
   const whatsappSecondaryNumber = useMemo(
     () => parseWhatsAppNumber(details.whatsappSecondary),
@@ -118,7 +126,7 @@ export function ContactPage() {
     [whatsappSecondaryNumber],
   )
 
-  const cafeHoursIsStructured = details.hoursCafe === FALLBACK_CONTACT.hoursCafe
+  const cafeDisplayLines = cafeHoursLines(details.hoursCafe)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -253,15 +261,13 @@ export function ContactPage() {
                         <p className="font-body text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-gold">
                           Café
                         </p>
-                        {cafeHoursIsStructured ? (
-                          <div className="mt-2 space-y-0.5 font-body text-sm leading-relaxed text-stone">
-                            {CAFE_HOURS_DISPLAY.map((line) => (
-                              <p key={line}>{line}</p>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="mt-2 font-body text-sm leading-relaxed text-stone">{details.hoursCafe}</p>
-                        )}
+                        <div className="mt-2 space-y-0.5 font-body text-sm leading-relaxed text-stone">
+                          {cafeDisplayLines.length ? (
+                            cafeDisplayLines.map((line) => <p key={line}>{line}</p>)
+                          ) : (
+                            <p>{details.hoursCafe}</p>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <p className="font-body text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-gold">
@@ -302,7 +308,7 @@ export function ContactPage() {
                       className="mt-2 inline-flex items-center gap-2 font-body text-sm text-stone transition hover:text-gold-deep"
                     >
                       <Phone className="h-4 w-4 shrink-0 text-gold" aria-hidden />
-                      {details.phone}
+                      Enquiries: {phoneDisplay}
                     </a>
                     <a
                       href={whatsappUrl}

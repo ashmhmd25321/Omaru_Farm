@@ -5,17 +5,77 @@ import { loadStripe, type Stripe } from '@stripe/stripe-js'
 import { CalendarDays, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { apiUrl } from '@/utils/api'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
 import { formatEnquiryNumber } from '@/utils/whatsapp'
 import { cn } from '@/lib/utils'
 import { useCustomerAuth } from '@/context/CustomerAuthContext'
 
 type Property = {
   id: number
+  slug?: string
   name: string
   nightlyRate: number
   minNights: number
   maxGuests: number
   cleaningFee: number
+}
+
+/** Map Stay CMS listing slug → commerce property slug when names differ. */
+const LISTING_TO_PROPERTY_SLUG: Record<string, string> = {
+  daisy: 'daisy',
+  daphne: 'daphne',
+  'glass-pavilion': 'daisy',
+  'heritage-stone-cottage': 'daphne',
+  'rose-by-omaru-farm': 'rose',
+  rose: 'rose',
+  'jasmine-by-omaru-farm': 'jasmine',
+  jasmine: 'jasmine',
+}
+
+function resolveProperty(
+  properties: Property[],
+  opts: { id?: number; name?: string; slug?: string },
+): Property | undefined {
+  if (opts.id) {
+    const byId = properties.find((p) => p.id === opts.id)
+    if (byId) return byId
+  }
+  const rawSlug = String(opts.slug ?? '')
+    .trim()
+    .toLowerCase()
+  if (rawSlug) {
+    const mapped = LISTING_TO_PROPERTY_SLUG[rawSlug] ?? rawSlug
+    const bySlug =
+      properties.find((p) => String(p.slug ?? '').toLowerCase() === mapped) ||
+      properties.find((p) => String(p.slug ?? '').toLowerCase() === rawSlug) ||
+      properties.find((p) => mapped.length >= 3 && String(p.slug ?? '').toLowerCase().includes(mapped))
+    if (bySlug) return bySlug
+    // Legacy cabin slugs still named Daisy/Daphne on older Contabo rows
+    if (mapped === 'daisy') {
+      const daisy = properties.find((p) => /^daisy$/i.test(p.name) || /glass.?pavilion/i.test(String(p.slug ?? '')))
+      if (daisy) return daisy
+    }
+    if (mapped === 'daphne') {
+      const daphne = properties.find(
+        (p) => /^daphne$/i.test(p.name) || /heritage|stone.?cottage/i.test(String(p.slug ?? '')),
+      )
+      if (daphne) return daphne
+    }
+  }
+  const fullName = String(opts.name ?? '').trim().toLowerCase()
+  if (!fullName) return undefined
+  const exact = properties.find((p) => p.name.toLowerCase() === fullName)
+  if (exact) return exact
+  // "Rose by Omaru Farm" → match property whose name starts with "Rose"
+  const head = fullName.split(/\s+by\s+/)[0]?.trim() || fullName.split(/\s+/)[0]
+  if (head && head.length >= 3) {
+    const byHead =
+      properties.find((p) => p.name.toLowerCase() === head) ||
+      properties.find((p) => p.name.toLowerCase().startsWith(head)) ||
+      properties.find((p) => p.name.toLowerCase().includes(head))
+    if (byHead) return byHead
+  }
+  return undefined
 }
 
 type AvailabilityBlock = { startDate: string; endDate: string; source: string }
@@ -105,6 +165,8 @@ export type StayBookingPanelProps = {
   /** Match property by display name from Stay page listings */
   initialPropertyName?: string
   initialPropertyId?: number
+  /** Stay CMS listing slug (e.g. rose-by-omaru-farm) */
+  initialPropertySlug?: string
   /** Keep parent stay CTA state in sync when guest changes the dropdown */
   onPropertyChange?: (name: string, id: number) => void
   /** When true, omit outer section chrome (Stay page provides heading) */
@@ -117,6 +179,7 @@ export type StayBookingPanelProps = {
 export function StayBookingPanel({
   initialPropertyName,
   initialPropertyId,
+  initialPropertySlug,
   onPropertyChange,
   embedded = false,
   whatsappNumber,
@@ -183,27 +246,20 @@ export function StayBookingPanel({
   }, [])
 
   // Prefill from parent CTAs / first property only when those inputs change —
-  // never re-assert on propertyId, or the dropdown cannot leave the default (Rose).
+  // never re-assert on propertyId, or the dropdown cannot leave the default.
   useEffect(() => {
     if (properties.length === 0) return
-    const byId = initialPropertyId
-      ? properties.find((p) => p.id === initialPropertyId)
-      : undefined
-    const token = String(initialPropertyName ?? '')
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)[0]
-    const byName = token
-      ? properties.find((p) => p.name.toLowerCase() === String(initialPropertyName).trim().toLowerCase()) ||
-        properties.find((p) => token.length >= 3 && p.name.toLowerCase().includes(token))
-      : undefined
-    const preferred = byId ?? byName
+    const preferred = resolveProperty(properties, {
+      id: initialPropertyId,
+      name: initialPropertyName,
+      slug: initialPropertySlug,
+    })
     if (preferred) {
       setPropertyId(preferred.id)
       return
     }
     setPropertyId((current) => (current === '' ? properties[0].id : current))
-  }, [properties, initialPropertyId, initialPropertyName])
+  }, [properties, initialPropertyId, initialPropertyName, initialPropertySlug])
 
   useEffect(() => {
     if (!propertyId) return
@@ -315,7 +371,8 @@ export function StayBookingPanel({
 
       {!checkoutEnabled ? (
         <p className="mt-6 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Online stay checkout is temporarily unavailable. Please contact Omaru Farm to book.
+          Online stay checkout is temporarily unavailable. Please call{' '}
+          <EnquiryPhoneLink label="" showIcon={false} className="inline font-semibold text-gold-deep" /> to book.
         </p>
       ) : null}
 
@@ -520,36 +577,42 @@ export function StayBookingPanel({
           </Button>
           {!stripePromise ? (
             <p className="sm:col-span-2 text-xs text-stone">
-              Payments are not configured yet. Please contact Omaru Farm to book.
+              Payments are not configured yet. Please call{' '}
+              <EnquiryPhoneLink label="" showIcon={false} className="inline font-semibold text-gold-deep" /> to book.
             </p>
           ) : null}
-          {whatsappDisplay ? (
-            <p className="sm:col-span-2 text-center text-xs text-stone">
-              Questions before booking?{' '}
-              <a
-                className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
-                href={`https://wa.me/${whatsappNumber}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                WhatsApp {whatsappDisplay}
-              </a>
-              {secondaryDisplay && whatsappSecondary && whatsappSecondary !== whatsappNumber ? (
-                <>
-                  {' '}
-                  or{' '}
-                  <a
-                    className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
-                    href={`https://wa.me/${whatsappSecondary}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {secondaryDisplay}
-                  </a>
-                </>
-              ) : null}
-            </p>
-          ) : null}
+          <p className="sm:col-span-2 text-center text-xs text-stone">
+            Questions before booking? Call{' '}
+            <EnquiryPhoneLink label="" showIcon={false} className="inline font-semibold text-gold-deep" />
+            {whatsappDisplay ? (
+              <>
+                {' '}
+                or WhatsApp{' '}
+                <a
+                  className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
+                  href={`https://wa.me/${whatsappNumber}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {whatsappDisplay}
+                </a>
+                {secondaryDisplay && whatsappSecondary && whatsappSecondary !== whatsappNumber ? (
+                  <>
+                    {' '}
+                    /{' '}
+                    <a
+                      className="font-semibold text-[#128C7E] underline-offset-2 hover:underline"
+                      href={`https://wa.me/${whatsappSecondary}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {secondaryDisplay}
+                    </a>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </p>
         </form>
       ) : null}
 

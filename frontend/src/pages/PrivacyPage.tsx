@@ -1,5 +1,6 @@
 import { Seo } from '@/components/site/Seo'
 import { Link } from 'react-router-dom'
+import { ENQUIRY_PHONE_DISPLAY, ENQUIRY_PHONE_TEL } from '@/components/site/EnquiryPhone'
 
 /**
  * Starter privacy notice. Replace with a policy that matches your real data practices
@@ -31,7 +32,11 @@ export function PrivacyPage() {
               Omaru Farm (&quot;we&quot;, &quot;us&quot;) operates this website. For privacy questions, use the details on our{' '}
               <Link to="/contact" className="text-gold underline-offset-4 hover:underline">
                 contact page
-              </Link>
+              </Link>{' '}
+              or call{' '}
+              <a href={ENQUIRY_PHONE_TEL} className="text-gold underline-offset-4 hover:underline">
+                {ENQUIRY_PHONE_DISPLAY}
+              </a>
               .
             </p>
           </section>

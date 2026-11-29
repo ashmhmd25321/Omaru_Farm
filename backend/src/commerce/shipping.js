@@ -62,12 +62,25 @@ export function matchShippingRule(rules, postcode) {
   return fallback
 }
 
-function auspostFreeShippingThreshold() {
+function envFreeShippingThreshold() {
   const envFree = process.env.SHIPPING_FREE_OVER
   if (envFree != null && String(envFree).trim() !== '') {
     const n = Number(envFree)
     if (Number.isFinite(n) && n > 0) return n
   }
+  return null
+}
+
+/**
+ * Free-shipping threshold for a delivery quote.
+ * Prefer SHIPPING_FREE_OVER when set; otherwise the matched admin rule's free_over.
+ */
+export function freeShippingThresholdForPostcode(rules, postcode) {
+  const envFree = envFreeShippingThreshold()
+  if (envFree != null) return envFree
+  const rule = matchShippingRule(rules, postcode)
+  const freeOver = rule?.free_over ?? rule?.freeOver
+  if (freeOver != null && Number(freeOver) > 0) return Number(freeOver)
   return null
 }
 
@@ -138,7 +151,7 @@ export function computeShippingQuote({
   return {
     method: 'delivery',
     fee,
-    ruleName: String(rule.name ?? 'Shipping'),
+    ruleName: freeShippingApplied ? 'Free shipping' : String(rule.name ?? 'Shipping'),
     ruleId: rule.id,
     provider: 'matrix',
     breakdown: {
@@ -182,9 +195,9 @@ export async function resolveShippingQuote({
   const weightKg = actualGrams / 1000
   const volumetricKg = volume > 0 ? volume / VOLUMETRIC_DIVISOR : 0
   const chargeableKg = chargeable / 1000
-  // Matrix thresholds are placeholder/fallback data and must not silently
-  // override live carrier pricing. Set SHIPPING_FREE_OVER explicitly if wanted.
-  const freeOver = auspostFreeShippingThreshold()
+  // Admin shipping-rule free_over applies to AusPost quotes (env can override).
+  const freeOver = freeShippingThresholdForPostcode(rules, postcode)
+  const matchedRule = matchShippingRule(rules, postcode)
 
   const useAuspost = auspostConfigured() && process.env.AUSPOST_ENABLED !== 'false'
   if (useAuspost) {
@@ -203,9 +216,10 @@ export async function resolveShippingQuote({
       return {
         method: 'delivery',
         fee,
-        ruleName: `Australia Post ${pac.serviceName}`,
+        ruleName: freeShippingApplied ? 'Free shipping' : `Australia Post ${pac.serviceName}`,
         provider: 'auspost',
         serviceCode: pac.serviceCode,
+        ruleId: matchedRule?.id,
         breakdown: {
           baseFee: pac.fee,
           perKgFee: 0,

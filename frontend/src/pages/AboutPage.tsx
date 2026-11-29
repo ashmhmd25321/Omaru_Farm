@@ -4,6 +4,7 @@ import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BedDouble, ChevronLeft, ChevronRight, Sun } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
 import { staticUrl } from '@/utils/staticUrl'
 import { bestImageSrc } from '@/utils/optimizedImage'
 import { apiUrl } from '@/utils/api'
@@ -229,6 +230,9 @@ export function AboutPage() {
               >
                 Step Into Our Story <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
+              <div className="mt-4">
+                <EnquiryPhoneLink />
+              </div>
             </motion.div>
 
           </div>

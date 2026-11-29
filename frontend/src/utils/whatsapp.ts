@@ -1,8 +1,11 @@
 /** Default business WhatsApp for enquiries (E.164 without +) — 0427 558 536 */
 export const DEFAULT_WHATSAPP_NUMBER = '61427558536'
 
-/** Second enquiry WhatsApp — 0476 302 477 */
+/** Enquiry mobile & second WhatsApp — 0476 302 477 */
 export const DEFAULT_WHATSAPP_SECONDARY_NUMBER = '61476302477'
+
+/** Same number as a dialable enquiry line (AU local display via formatEnquiryNumber). */
+export const DEFAULT_ENQUIRY_PHONE_DIGITS = DEFAULT_WHATSAPP_SECONDARY_NUMBER
 
 export function parseWhatsAppNumber(url: string): string {
   const trimmed = url.trim()

@@ -164,10 +164,24 @@ export function CartPage() {
                   <div className="space-y-1 text-sm text-stone">
                     <p className="flex justify-between text-charcoal">
                       <span>Shipping ({quote.shipping.ruleName})</span>
-                      <span>${quote.shipping.fee.toFixed(2)}</span>
+                      <span>
+                        {breakdown?.freeShippingApplied || quote.shipping.fee === 0
+                          ? 'Free'
+                          : `$${quote.shipping.fee.toFixed(2)}`}
+                      </span>
                     </p>
                     {method === 'delivery' && breakdown?.freeShippingApplied ? (
-                      <p className="text-xs">Free shipping over ${Number(breakdown.freeOver ?? 0).toFixed(0)}</p>
+                      <p className="text-xs text-emerald-800">
+                        Free shipping applied (orders over ${Number(breakdown.freeOver ?? 0).toFixed(0)})
+                      </p>
+                    ) : null}
+                    {method === 'delivery' &&
+                    !breakdown?.freeShippingApplied &&
+                    breakdown?.freeOver != null &&
+                    Number(breakdown.freeOver) > 0 ? (
+                      <p className="text-xs">
+                        Free shipping on orders over ${Number(breakdown.freeOver).toFixed(0)}
+                      </p>
                     ) : null}
                     {method === 'delivery' && breakdown?.provisionalData ? (
                       <p className="text-xs text-amber-800">

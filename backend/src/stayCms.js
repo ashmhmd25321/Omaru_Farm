@@ -21,7 +21,7 @@ const DEFAULT_STAY_GROUPS = [
   {
     slug: 'on-farm',
     title: 'On the Farm',
-    lead: 'Only our self-contained cabins sit on Omaru Farm — wake to paddocks, farm sounds, and views across the land.',
+    lead: 'Daisy and Daphne — our self-contained cabins on Omaru Farm. Wake to paddocks, farm sounds, and views across the land.',
     sortOrder: 0,
   },
   {
@@ -61,8 +61,8 @@ const JASMINE_STAY_GALLERY = [
 const DEFAULT_STAY_LISTINGS = [
   {
     groupSlug: 'on-farm',
-    slug: 'glass-pavilion',
-    name: 'The Glass Pavilion',
+    slug: 'daisy',
+    name: 'Daisy',
     typeLabel: 'On-Farm · Self-Contained Cabin',
     badge: 'Most Popular',
     tagline: 'Wake to the sound of the farm.',
@@ -83,13 +83,13 @@ const DEFAULT_STAY_LISTINGS = [
   },
   {
     groupSlug: 'on-farm',
-    slug: 'stone-cottage',
-    name: 'Heritage Stone Cottage',
+    slug: 'daphne',
+    name: 'Daphne',
     typeLabel: 'On-Farm · Self-Contained Cabin',
     badge: '',
     tagline: 'Surrounded by olive trees and open skies.',
     description:
-      'A self-contained heritage cabin on Omaru Farm, nestled among ancient olive groves. Stone walls carry warmth from the land while veranda views stretch across the Phillip Island farmscape.',
+      'A self-contained cabin on Omaru Farm, nestled among ancient olive groves. Warm interiors and veranda views stretch across the Phillip Island farmscape.',
     guests: '2–4',
     bookingUrl: '',
     bookingCta: '',

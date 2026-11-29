@@ -27,7 +27,11 @@ import {
   Waves,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { EnquiryPhoneLink } from '@/components/site/EnquiryPhone'
+import { PromotionsStrip } from '@/components/site/PromotionsStrip'
 import { featuredProducts } from '@/data/content'
+import { useContactHours } from '@/hooks/useContactHours'
+import { usePageContent } from '@/hooks/usePageContent'
 import { productImageUrl } from '@/utils/productImage'
 import { staticUrl } from '@/utils/staticUrl'
 import { apiUrl } from '@/utils/api'
@@ -119,6 +123,8 @@ const nearbyAttractions: { Icon: LucideIcon; title: string; detail: string }[] =
 
 export function HomePage() {
   const prefersReducedMotion = useReducedMotion()
+  const contactHours = useContactHours()
+  const pageContent = usePageContent('home')
   const motionInstant = prefersReducedMotion ? { duration: 0 } : undefined
   const [, setProducts] = useState<Product[]>(featuredProducts.slice(0, 4))
   const [currentSlide, setCurrentSlide] = useState(0)
@@ -306,7 +312,7 @@ export function HomePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
-              Omaru - A Beautiful View
+              {pageContent.heroTitle.trim() || 'Omaru - A Beautiful View'}
             </motion.h1>
 
             <motion.p
@@ -315,7 +321,8 @@ export function HomePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.65, delay: 0.38 }}
             >
-              Farm-to-table dining, self-contained cabin stays, and an artisan farm store — just 5 minutes from the Penguin Parade.
+              {pageContent.heroLead.trim() ||
+                'Farm-to-table dining, self-contained cabin stays, and an artisan farm store — just 5 minutes from the Penguin Parade.'}
             </motion.p>
 
             <motion.div
@@ -360,19 +367,21 @@ export function HomePage() {
             <div className="mx-auto flex max-w-[92vw] flex-wrap items-center justify-between gap-3 px-5 py-3 font-body text-xs text-white/92">
               <span className="flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-gold" />
-                776 Ventnor Road, Ventnor, Phillip Island VIC 3922
+                {[contactHours.addressLine1, contactHours.addressLine2].filter(Boolean).join(', ')}
               </span>
               <span className="flex items-center gap-1.5">
                 <Clock3 className="h-3.5 w-3.5 shrink-0 text-gold" />
-                Café: Thu–Fri 10am–2pm & 5–8pm · Sat–Sun 10am–8pm
+                Café: {contactHours.hoursCafe}
               </span>
               <span className="flex items-center gap-1.5">
                 <Leaf className="h-3.5 w-3.5 shrink-0 text-gold" />
-                Farm Store: Mon–Sun 9am–5pm
+                Farm Store: {contactHours.hoursStore}
               </span>
             </div>
           </div>
         </section>
+
+        <PromotionsStrip placement="home" />
 
         {/* ══════════════════════════════════════════
             THE MEANING OF OMARU
@@ -941,7 +950,10 @@ export function HomePage() {
                   Contact Us
                 </Link>
               </div>
-              <p className="mt-4 font-body text-xs text-white/42">
+              <div className="mt-5 flex justify-center">
+                <EnquiryPhoneLink tone="light" className="text-sm text-white/80" />
+              </div>
+              <p className="mt-3 font-body text-xs text-white/42">
                 Café bookings · Farm stays · Group visits
               </p>
             </motion.div>
