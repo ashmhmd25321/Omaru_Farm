@@ -36,10 +36,34 @@ const ADMIN_JWT_EXPIRES = process.env.ADMIN_JWT_EXPIRES ?? '8h'
 const ADMIN_COOKIE_NAME = process.env.ADMIN_COOKIE_NAME ?? 'omaru_admin_session'
 const PUBLIC_SITE_URL = process.env.PUBLIC_SITE_URL ?? 'http://localhost:5173'
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProduction
-const corsOrigins = (process.env.CORS_ORIGIN ?? (isProduction ? '' : 'http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173'))
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean)
+
+/** Expand apex ↔ www pairs so either host can call the API safely. */
+function withWwwVariants(origins) {
+  const out = new Set()
+  for (const origin of origins) {
+    out.add(origin)
+    try {
+      const u = new URL(origin)
+      if (u.hostname.startsWith('www.')) {
+        u.hostname = u.hostname.slice(4)
+        out.add(u.origin)
+      } else if (u.hostname.includes('.')) {
+        u.hostname = `www.${u.hostname}`
+        out.add(u.origin)
+      }
+    } catch {
+      /* ignore invalid origins */
+    }
+  }
+  return [...out]
+}
+
+const corsOrigins = withWwwVariants(
+  (process.env.CORS_ORIGIN ?? (isProduction ? '' : 'http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173'))
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+)
 
 if (isProduction && corsOrigins.length === 0) {
   throw new Error('CORS_ORIGIN must be set in production')
@@ -189,7 +213,9 @@ app.use(cors({
     if (!isProduction && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(origin))) {
       return callback(null, true)
     }
-    return callback(new Error('Not allowed by CORS'))
+    // Reject without throwing — a thrown Error becomes HTTP 500 and breaks checkout UX.
+    console.warn(`CORS blocked origin: ${origin}`)
+    return callback(null, false)
   },
   credentials: true,
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],

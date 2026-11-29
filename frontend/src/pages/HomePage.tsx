@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Seo } from '@/components/site/Seo'
+import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { faqSchema } from '@/data/seoSchema'
 import { Helmet } from 'react-helmet-async'
+import { OG_SHARE_IMAGE } from '@/utils/optimizedImage'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -125,9 +127,9 @@ export function HomePage() {
 
   const heroImages = useMemo(
     () => [
-      staticUrl('/images/farm/IMG_3924.jpg'),
-      staticUrl('/images/farm/20210602_130149.jpg'),
-      staticUrl('/images/farm/IMG_9130.jpg'),
+      '/images/farm/IMG_3924.jpg',
+      '/images/farm/20210602_130149.jpg',
+      '/images/farm/IMG_9130.jpg',
     ],
     [],
   )
@@ -230,9 +232,17 @@ export function HomePage() {
         title="Omaru Farm | Farm-to-Table Dining, Stays & Store on Phillip Island"
         description="Omaru means 'a beautiful view' — farm-to-table dining, cabin stays, and a premium farm store on Phillip Island, just 5 minutes from the Penguin Parade."
         path="/"
-        image="/images/farm/IMG_3924.jpg"
+        image={OG_SHARE_IMAGE}
       />
       <Helmet>
+        <link
+          rel="preload"
+          as="image"
+          href={staticUrl('/images/farm/optimized/IMG_3924-1280.webp')}
+          type="image/webp"
+          imageSrcSet={`${staticUrl('/images/farm/optimized/IMG_3924-1280.webp')} 1280w, ${staticUrl('/images/farm/optimized/IMG_3924-1920.webp')} 1920w`}
+          imageSizes="100vw"
+        />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
       </Helmet>
 
@@ -249,22 +259,28 @@ export function HomePage() {
               className={`flex h-full min-h-svh ease-[cubic-bezier(0.22,1,0.36,1)] ${prefersReducedMotion ? '' : 'transition-transform duration-[1200ms]'}`}
               style={{ transform: `translate3d(-${currentSlide * 100}vw, 0, 0)` }}
             >
-              {heroImages.map((img, idx) => (
-                <div
-                  key={img}
-                  className="relative h-full min-h-svh min-w-full shrink-0"
-                  aria-hidden={idx !== currentSlide}
-                >
-                  <img
-                    src={img}
-                    alt="Omaru Farm, Phillip Island"
-                    className={`absolute inset-0 h-full w-full object-cover ${prefersReducedMotion ? '' : 'transition-transform duration-[8000ms] ease-out'} ${idx === currentSlide ? 'scale-[1.05]' : 'scale-100'}`}
-                    loading="eager"
-                    fetchPriority={idx === 0 ? 'high' : 'auto'}
-                    draggable={false}
-                  />
-                </div>
-              ))}
+              {heroImages.map((img, idx) => {
+                const nearActive =
+                  idx === currentSlide ||
+                  idx === (currentSlide + 1) % heroImages.length ||
+                  idx === (currentSlide - 1 + heroImages.length) % heroImages.length
+                return (
+                  <div
+                    key={img}
+                    className="relative h-full min-h-svh min-w-full shrink-0"
+                    aria-hidden={idx !== currentSlide}
+                  >
+                    <ResponsivePicture
+                      src={img}
+                      alt="Omaru Farm, Phillip Island"
+                      className={`absolute inset-0 h-full w-full object-cover ${prefersReducedMotion ? '' : 'transition-transform duration-[8000ms] ease-out'} ${idx === currentSlide ? 'scale-[1.05]' : 'scale-100'}`}
+                      priority={idx === 0}
+                      active={nearActive || idx === 0}
+                      draggable={false}
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 export const SITE_URL = 'https://omarufarms.com.au'
 export const SITE_NAME = 'Omaru Farm'
-export const DEFAULT_OG_IMAGE = '/images/farm/IMG_3924.jpg'
+/** Lightweight social share image (≈1200px JPEG). */
+export const DEFAULT_OG_IMAGE = '/images/farm/optimized/og-share.jpg'
 
 /** Convert relative asset paths to absolute URLs for crawlers/social previews. */
 export function absoluteUrl(pathOrUrl: string): string {

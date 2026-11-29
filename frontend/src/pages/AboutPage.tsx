@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Seo } from '@/components/site/Seo'
+import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BedDouble, ChevronLeft, ChevronRight, Sun } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { staticUrl } from '@/utils/staticUrl'
+import { bestImageSrc } from '@/utils/optimizedImage'
 import { apiUrl } from '@/utils/api'
 
 const GOLD_GRADIENT = 'linear-gradient(135deg, #775a19 0%, #c5a059 100%)'
@@ -108,12 +110,11 @@ export function AboutPage() {
             HERO — centered editorial text
         ══════════════════════════════════════════ */}
         <section className="relative flex min-h-[82vh] items-center justify-center overflow-hidden bg-surface">
-          <img
-            src={staticUrl('/images/farm/image-farm/DC543FC904F0A78254E08248B5D588EC.JPG')}
+          <ResponsivePicture
+            src="/images/farm/image-farm/DC543FC904F0A78254E08248B5D588EC.JPG"
             alt="Aerial view of Omaru Farm paddocks, cabins, and Phillip Island countryside"
             className="absolute inset-0 h-full w-full object-cover object-[center_58%]"
-            loading="eager"
-            fetchPriority="high"
+            priority
           />
           {/* Light scrim — keeps text readable without darkening the photo */}
           <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-charcoal/10 to-charcoal/38" />
@@ -492,7 +493,7 @@ export function AboutPage() {
           <div
             className="pointer-events-none absolute inset-0 opacity-[0.04]"
             style={{
-              backgroundImage: `url("${staticUrl('/images/farm/20210602_130149.jpg')}")`,
+              backgroundImage: `url("${bestImageSrc('/images/farm/20210602_130149.jpg')}")`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
             }}

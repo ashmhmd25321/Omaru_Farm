@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Seo } from '@/components/site/Seo'
+import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight, Clock3, Leaf, MapPin, PackageSearch, Search, Wheat, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
@@ -288,12 +289,11 @@ export function StorePage() {
             HERO — warm pantry interior, centered text
         ══════════════════════════════════════════ */}
         <section className="relative flex min-h-[60vh] items-center justify-center overflow-hidden">
-          <img
-            src={staticUrl('/images/products/20260311_130334.jpg')}
+          <ResponsivePicture
+            src="/images/products/20260311_130334.jpg"
             alt="Omaru Farm Store — organic homemade pickles, herbs, spices and chutneys"
             className="absolute inset-0 h-full w-full object-cover"
-            loading="eager"
-            fetchPriority="high"
+            priority
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/45 to-black/60" />
 

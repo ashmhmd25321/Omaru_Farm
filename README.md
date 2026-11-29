@@ -59,7 +59,7 @@ Edit `.env` values before starting. Production-like runs require:
 
 - `ADMIN_PASSWORD` — at least 12 characters
 - `ADMIN_JWT_SECRET` — at least 32 characters
-- `CORS_ORIGIN` — allowed frontend origin, for example `https://omarufarms.com.au`
+- `CORS_ORIGIN` — allowed frontend origin(s), for example `https://omarufarms.com.au` (www is allowed automatically)
 - `PUBLIC_SITE_URL` — canonical public site URL
 - `COOKIE_SECURE=true` when serving admin over HTTPS
 

@@ -6,7 +6,7 @@ import { Seo } from '@/components/site/Seo'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/context/CartContext'
 import { useCustomerAuth } from '@/context/CustomerAuthContext'
-import { apiUrl } from '@/utils/api'
+import { apiUrl, readApiJson } from '@/utils/api'
 import { productImageUrl } from '@/utils/productImage'
 
 type Quote = {
@@ -262,7 +262,7 @@ export function CheckoutPage() {
       }),
     })
       .then(async (r) => {
-        const data = await r.json()
+        const data = await readApiJson<{ message?: string } & Quote>(r, 'Quote failed')
         if (!r.ok) throw new Error(data.message ?? 'Quote failed')
         setQuoteError('')
         setQuote(data)
@@ -290,9 +290,15 @@ export function CheckoutPage() {
           ...form,
         }),
       })
-      const data = await res.json()
+      const data = await readApiJson<{
+        message?: string
+        clientSecret?: string
+        total?: number
+        orderId?: number
+        orderNumber?: string
+      }>(res, 'Checkout failed')
       if (!res.ok) throw new Error(data.message ?? 'Checkout failed')
-      setClientSecret(data.clientSecret)
+      setClientSecret(String(data.clientSecret ?? ''))
       setOrderTotal(Number(data.total))
       setOrderId(Number(data.orderId ?? 0))
       setOrderNumber(String(data.orderNumber ?? ''))

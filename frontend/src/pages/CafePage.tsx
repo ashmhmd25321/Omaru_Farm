@@ -1,4 +1,5 @@
 import { Seo } from '@/components/site/Seo'
+import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -392,12 +393,11 @@ export function CafePage() {
             HERO — aerial café view, centered text
         ══════════════════════════════════════════ */}
         <section className="relative flex min-h-[85vh] items-end justify-center overflow-hidden bg-surface">
-          <img
-            src={staticUrl('/images/farm/AEA8C771269A966E816D1F714AD4BE2D.JPG')}
+          <ResponsivePicture
+            src="/images/farm/AEA8C771269A966E816D1F714AD4BE2D.JPG"
             alt="Aerial view of Café Omaru with outdoor dining and Phillip Island coastline"
             className="absolute inset-0 h-full w-full object-cover object-[center_42%]"
-            loading="eager"
-            fetchPriority="high"
+            priority
           />
           {/* Light scrim — readable text without heavy darkening */}
           <div className="absolute inset-0 bg-gradient-to-b from-white/8 via-charcoal/12 to-charcoal/52" />

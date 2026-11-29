@@ -15,6 +15,7 @@ import {
 } from '../dates.js'
 import {
   PENDING_HOLD_MS,
+  ACTIVE_PENDING_PAYMENT_SQL,
   pendingExpiresAtDate,
   restoreOrderStock,
   expirePendingPayments,
@@ -114,11 +115,12 @@ async function loadShippingRules() {
   return rows
 }
 
-async function quoteCartLines(items) {
+async function quoteCartLines(items, { forDelivery = true } = {}) {
   const lines = []
   let subtotal = 0
   let totalWeightGrams = 0
   let totalVolumeCm3 = 0
+  let usedDefaultVolume = false
   for (const item of items ?? []) {
     const productId = toNumber(item.productId ?? item.id, 0)
     const qty = Math.max(0, Math.floor(toNumber(item.quantity, 0)))
@@ -136,17 +138,21 @@ async function quoteCartLines(items) {
     const unit = toNumber(product.price, 0)
     const lineTotal = +(unit * qty).toFixed(2)
     const shippable = Boolean(product.shippable)
-    const weight = shippable ? toNumber(product.weightGrams, 0) * qty : 0
-    const volume = shippable ? toNumber(product.volumeCm3, 0) * qty : 0
-    if (shippable && weight <= 0) {
+    const unitWeight = toNumber(product.weightGrams, 0)
+    let unitVolume = toNumber(product.volumeCm3, 0)
+    // Delivery needs a weight. Volume is preferred but AusPost can fall back to default parcel dims.
+    if (forDelivery && shippable && unitWeight <= 0) {
       throw Object.assign(new Error(`Shipping weight is missing for ${product.name}`), { status: 400 })
     }
-    if (shippable && volume <= 0) {
-      throw Object.assign(
-        new Error(`Packed volume is missing for ${product.name}. Add length × width × height in Admin → Products.`),
-        { status: 400 },
-      )
+    if (forDelivery && shippable && unitVolume <= 0) {
+      const length = Math.max(5, Number(process.env.AUSPOST_DEFAULT_LENGTH_CM ?? 20) || 20)
+      const width = Math.max(5, Number(process.env.AUSPOST_DEFAULT_WIDTH_CM ?? 15) || 15)
+      const height = Math.max(5, Number(process.env.AUSPOST_DEFAULT_HEIGHT_CM ?? 10) || 10)
+      unitVolume = length * width * height
+      usedDefaultVolume = true
     }
+    const weight = shippable ? unitWeight * qty : 0
+    const volume = shippable ? unitVolume * qty : 0
     subtotal += lineTotal
     totalWeightGrams += weight
     totalVolumeCm3 += volume
@@ -157,13 +163,19 @@ async function quoteCartLines(items) {
       image: String(product.image ?? '').trim(),
       unitPrice: unit,
       quantity: qty,
-      weightGrams: toNumber(product.weightGrams, 0),
+      weightGrams: unitWeight,
       volumeCm3: toNumber(product.volumeCm3, 0),
       lineTotal,
       shippable,
     })
   }
-  return { lines, subtotal: +subtotal.toFixed(2), totalWeightGrams, totalVolumeCm3 }
+  return {
+    lines,
+    subtotal: +subtotal.toFixed(2),
+    totalWeightGrams,
+    totalVolumeCm3,
+    usedDefaultVolume,
+  }
 }
 
 export function registerCommerceRoutes(app, {
@@ -265,9 +277,18 @@ export function registerCommerceRoutes(app, {
     try {
       const method = String(req.body?.shippingMethod ?? req.body?.method ?? 'delivery')
       const postcode = String(req.body?.postcode ?? '')
-      const { lines, subtotal, totalWeightGrams, totalVolumeCm3 } = await quoteCartLines(req.body?.items ?? [])
+      const forDelivery = method !== 'pickup'
+      const { lines, subtotal, totalWeightGrams, totalVolumeCm3, usedDefaultVolume } = await quoteCartLines(
+        req.body?.items ?? [],
+        { forDelivery },
+      )
       if (lines.length === 0) return res.status(400).json({ message: 'Cart is empty' })
       const needsShipping = lines.some((l) => l.shippable)
+      if (method === 'delivery' && !needsShipping) {
+        return res.status(400).json({
+          message: 'These items are pickup-only. Choose farm pickup, or contact Omaru Farm for delivery.',
+        })
+      }
       const rules = await loadShippingRules()
       const shipping = needsShipping
         ? await resolveShippingQuote({
@@ -287,6 +308,9 @@ export function registerCommerceRoutes(app, {
           }
       if (method === 'delivery' && needsShipping && shipping.breakdown?.error === 'NO_RULE') {
         return res.status(400).json({ message: 'No shipping rule matches this postcode' })
+      }
+      if (usedDefaultVolume && shipping?.breakdown && typeof shipping.breakdown === 'object') {
+        shipping.breakdown.provisionalData = true
       }
       const total = +(subtotal + shipping.fee).toFixed(2)
       res.json({ lines, subtotal, shipping, total, currency: getCurrency() })
@@ -341,19 +365,41 @@ export function registerCommerceRoutes(app, {
         }
       }
 
-      const { lines, subtotal, totalWeightGrams, totalVolumeCm3 } = await quoteCartLines(body.items ?? [])
+      const forDelivery = method !== 'pickup'
+      const { lines, subtotal, totalWeightGrams, totalVolumeCm3, usedDefaultVolume } = await quoteCartLines(
+        body.items ?? [],
+        { forDelivery },
+      )
       if (lines.length === 0) return res.status(400).json({ message: 'Cart is empty' })
 
+      const needsShipping = lines.some((l) => l.shippable)
+      if (method === 'delivery' && !needsShipping) {
+        return res.status(400).json({
+          message: 'These items are pickup-only. Choose farm pickup, or contact Omaru Farm for delivery.',
+        })
+      }
+
       const rules = await loadShippingRules()
-      const shipping = await resolveShippingQuote({
-        rules,
-        postcode: body.postcode,
-        subtotal,
-        totalWeightGrams,
-        totalVolumeCm3,
-        method,
-      })
-      if (method === 'delivery' && shipping.breakdown?.error === 'NO_RULE') {
+      const shipping = needsShipping
+        ? await resolveShippingQuote({
+            rules,
+            postcode: body.postcode,
+            subtotal,
+            totalWeightGrams,
+            totalVolumeCm3,
+            method,
+          })
+        : {
+            method: 'pickup',
+            fee: 0,
+            ruleName: 'Digital / non-shippable',
+            provider: 'none',
+            breakdown: {},
+          }
+      if (usedDefaultVolume && shipping?.breakdown && typeof shipping.breakdown === 'object') {
+        shipping.breakdown.provisionalData = true
+      }
+      if (method === 'delivery' && needsShipping && shipping.breakdown?.error === 'NO_RULE') {
         return res.status(400).json({ message: 'No shipping rule matches this postcode' })
       }
       const total = +(subtotal + shipping.fee).toFixed(2)
@@ -691,7 +737,20 @@ export function registerCommerceRoutes(app, {
         return null
       }
       if (booking.status === 'cancelled') {
-        throw new Error(`Payment succeeded for cancelled stay ${booking.id}`)
+        // Hold expired / abandoned before payment landed — do not revive dates; flag for refund.
+        await conn.query(
+          `UPDATE stay_bookings SET status = 'refund_requested', refund_status = 'requested',
+           refund_reason = ?, refund_requested_at = NOW(), refund_note = ?
+           WHERE id = ?`,
+          [
+            'Automatic: payment succeeded after checkout hold expired',
+            'Needs admin refund — stay hold expired before payment confirmation',
+            booking.id,
+          ],
+        )
+        await conn.commit()
+        console.error(`Stay ${booking.id} paid after hold expired — flagged for refund`)
+        return null
       }
       const expectedAmount = toStripeAmount(booking.total)
       const currency = getCurrency().toLowerCase()
@@ -1574,6 +1633,7 @@ export function registerCommerceRoutes(app, {
 
   app.get('/api/properties/:id/availability', async (req, res) => {
     try {
+      await expirePendingPayments()
       const id = toNumber(req.params.id, 0)
       const from = String(req.query.from ?? new Date().toISOString().slice(0, 10))
       const to = String(req.query.to ?? '')
@@ -1666,7 +1726,7 @@ export function registerCommerceRoutes(app, {
        WHERE property_id = ?
          AND (
            status IN ('confirmed', 'refund_requested')
-           OR (status = 'pending_payment' AND (expires_at IS NULL OR expires_at > NOW()))
+           OR (${ACTIVE_PENDING_PAYMENT_SQL})
          )`,
       [propertyId],
     )
@@ -1853,13 +1913,14 @@ export function registerCommerceRoutes(app, {
         return res.status(404).type('text/plain').send('Not found')
       }
 
+      await expirePendingPayments()
       const [bookings] = await pool.query(
         `SELECT id, booking_number AS bookingNumber, check_in AS checkIn, check_out AS checkOut, status
          FROM stay_bookings
          WHERE property_id = ?
            AND (
              status IN ('confirmed', 'refund_requested')
-             OR (status = 'pending_payment' AND (expires_at IS NULL OR expires_at > NOW()))
+             OR (${ACTIVE_PENDING_PAYMENT_SQL})
            )
          ORDER BY check_in ASC`,
         [property.id],
@@ -2099,9 +2160,10 @@ export function registerCommerceRoutes(app, {
     expireTableHolds().catch((e) => console.warn('expire holds', e.message))
   }, 15 * 60 * 1000)
 
+  // Sweep abandoned store/stay PaymentIntents every minute so holds free promptly.
   setInterval(() => {
     expirePendingPayments().catch((e) => console.warn('expire pending payments', e.message))
-  }, 5 * 60 * 1000)
+  }, 60 * 1000)
 
   setInterval(() => {
     syncAllIcalFeeds().catch((e) => console.warn('ical sync', e.message))
@@ -2110,7 +2172,8 @@ export function registerCommerceRoutes(app, {
   // Kick off once shortly after boot
   setTimeout(() => {
     expirePendingPayments().catch((e) => console.warn('expire pending payments', e.message))
-  }, 10_000)
+    expireTableHolds().catch((e) => console.warn('expire holds', e.message))
+  }, 5_000)
 
   // ── Customer auth & dashboard ───────────────────────────
   app.get('/api/auth/config', (_req, res) => {

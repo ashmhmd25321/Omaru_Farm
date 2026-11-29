@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Seo } from '@/components/site/Seo'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/context/CartContext'
-import { apiUrl } from '@/utils/api'
+import { apiUrl, readApiJson } from '@/utils/api'
 import { productImageUrl } from '@/utils/productImage'
 
 type Quote = {
@@ -66,7 +66,7 @@ export function CartPage() {
       }),
     })
       .then(async (r) => {
-        const data = await r.json()
+        const data = await readApiJson<{ message?: string } & Quote>(r, 'Quote failed')
         if (!r.ok) throw new Error(data.message ?? 'Quote failed')
         setQuoteError('')
         setQuote(data)
@@ -168,6 +168,12 @@ export function CartPage() {
                     </p>
                     {method === 'delivery' && breakdown?.freeShippingApplied ? (
                       <p className="text-xs">Free shipping over ${Number(breakdown.freeOver ?? 0).toFixed(0)}</p>
+                    ) : null}
+                    {method === 'delivery' && breakdown?.provisionalData ? (
+                      <p className="text-xs text-amber-800">
+                        Estimate uses default pack size — product dimensions can be refined in Admin for more accurate
+                        postage.
+                      </p>
                     ) : null}
                     <p className="flex justify-between font-semibold text-charcoal">
                       <span>Estimated total</span>

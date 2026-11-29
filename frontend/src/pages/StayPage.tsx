@@ -1,5 +1,7 @@
 import { Seo } from '@/components/site/Seo'
+import { ResponsivePicture } from '@/components/site/ResponsivePicture'
 import { StayBookingPanel } from '@/components/stay/StayBookingPanel'
+import { bestImageSrc, OG_SHARE_IMAGE } from '@/utils/optimizedImage'
 import { motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -204,7 +206,7 @@ const ON_FARM_STAYS = [
     ],
     guests: '2–4',
     bookingUrl: null,
-    image: staticUrl('/images/farm/IMG_9130.jpg'),
+    image: bestImageSrc('/images/farm/IMG_9130.jpg'),
     gallery: undefined as GalleryPhoto[] | undefined,
     imagePosition: 'left' as const,
   },
@@ -424,7 +426,7 @@ export function StayPage() {
         title="Stay at Omaru Farm | On-Farm Cabins & Phillip Island Holiday Homes"
         description="Self-contained cabins on Omaru Farm, plus separate holiday homes on Phillip Island. Farm stays, dark skies, and easy access to the Penguin Parade."
         path="/stay"
-        image="/images/farm/image-farm/Gemini_Generated_Image_f9njj4f9njj4f9nj.jpg"
+        image={OG_SHARE_IMAGE}
       />
 
       <main>
@@ -439,6 +441,7 @@ export function StayPage() {
             className="absolute inset-0 h-full w-full object-cover object-[center_45%]"
             loading="eager"
             fetchPriority="high"
+            decoding="sync"
           />
           {/* Light scrim — readable text without heavy darkening */}
           <div className="absolute inset-0 bg-gradient-to-r from-charcoal/48 via-charcoal/18 to-transparent" />
@@ -695,11 +698,10 @@ export function StayPage() {
                 custom={0.06}
                 variants={fadeUp}
               >
-                <img
-                  src={staticUrl('/images/farm/AEA8C771269A966E816D1F714AD4BE2D.JPG')}
+                <ResponsivePicture
+                  src="/images/farm/AEA8C771269A966E816D1F714AD4BE2D.JPG"
                   alt="Night sky at Omaru Farm — stargazing and Aurora Australis, Phillip Island"
                   className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]"
-                  loading="lazy"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-estate/90 via-estate/50 to-estate/20" />
                 <div className="absolute inset-x-0 bottom-0 p-8 md:p-10">

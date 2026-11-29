@@ -21,3 +21,31 @@ export function apiUrl(path: string): string {
 
   return `${API_BASE}${normalizedPath}`
 }
+
+/**
+ * Parse an API response as JSON without throwing cryptic "<!DOCTYPE" errors when
+ * the server (or a proxy) returns HTML instead.
+ */
+export async function readApiJson<T = Record<string, unknown>>(
+  res: Response,
+  fallbackMessage = 'Request failed',
+): Promise<T> {
+  const text = await res.text()
+  const trimmed = text.trim()
+  if (!trimmed) {
+    if (!res.ok) throw new Error(fallbackMessage)
+    return {} as T
+  }
+  try {
+    return JSON.parse(trimmed) as T
+  } catch {
+    if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+      throw new Error(
+        res.ok
+          ? 'Server returned a web page instead of data. Please refresh and try again.'
+          : `Request failed (${res.status}). Please refresh and try again.`,
+      )
+    }
+    throw new Error(res.ok ? 'Could not read server response' : fallbackMessage)
+  }
+}

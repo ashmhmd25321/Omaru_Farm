@@ -8,7 +8,7 @@ export const localBusinessSchema = {
   alternateName: 'Omaru Farm Store, Café & Accommodation',
   description:
     'Omaru Farm is a Phillip Island destination for farm-to-table dining, cabin stays, and a premium farm store in Ventnor.',
-  image: `${SITE_URL}/images/farm/IMG_3924.jpg`,
+  image: `${SITE_URL}/images/farm/optimized/og-share.jpg`,
   url: `${SITE_URL}/`,
   telephone: '+61476302477',
   email: 'Omarufarmcafe@gmail.com',
@@ -30,9 +30,21 @@ export const localBusinessSchema = {
   openingHoursSpecification: [
     {
       '@type': 'OpeningHoursSpecification',
-      dayOfWeek: ['Thursday', 'Friday', 'Saturday', 'Sunday'],
+      dayOfWeek: ['Thursday', 'Friday'],
       opens: '10:00',
-      closes: '16:00',
+      closes: '14:00',
+    },
+    {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Thursday', 'Friday'],
+      opens: '17:00',
+      closes: '20:00',
+    },
+    {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Saturday', 'Sunday'],
+      opens: '10:00',
+      closes: '20:00',
     },
   ],
   areaServed: {
