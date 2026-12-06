@@ -91,25 +91,6 @@ export function LegalDocument({
         </p>
       ) : null}
 
-      <nav
-        aria-label={`${title} contents`}
-        className="mt-8 rounded-xl border border-parchment bg-white p-5 shadow-[0_4px_24px_rgba(26,18,8,0.05)]"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-bark">Contents</p>
-        <ol className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-          {sections.map((section) => (
-            <li key={section.title}>
-              <a
-                href={`#${slugify(section.title)}`}
-                className="text-stone transition hover:text-gold-deep"
-              >
-                {section.title}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
-
       <div className="mt-10 space-y-10 text-sm leading-relaxed text-stone md:text-base">
         {sections.map((section) => (
           <section key={section.title} id={slugify(section.title)} className="scroll-mt-28">
