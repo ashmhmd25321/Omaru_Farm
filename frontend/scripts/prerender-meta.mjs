@@ -67,12 +67,14 @@ const routes = [
   {
     path: '/privacy',
     title: 'Privacy Policy | Omaru Farm',
-    description: 'How Omaru Farm collects, uses, and protects your personal information.',
+    description:
+      'How Omaru Farm collects, uses, discloses and protects personal information across our website, store, café and holiday accommodation.',
   },
   {
     path: '/terms',
-    title: 'Terms of Use | Omaru Farm',
-    description: 'Terms of use for the Omaru Farm website, store, café, and stays.',
+    title: 'Terms of Use & Conditions | Omaru Farm',
+    description:
+      'Terms of use and conditions for Omaru Farm online orders, farm stay and holiday accommodation bookings, café reservations and website use.',
   },
 ]
 
